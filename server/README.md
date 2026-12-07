@@ -19,7 +19,9 @@ the protocol in [../docs/protocol.md](../docs/protocol.md).
 shell (`nix develop`):
 
 ```sh
+dev/synapse.sh reset   # the encryption test needs users without an identity
 dev/synapse.sh start
 dev/synapse.sh user ha secret1
+dev/synapse.sh user ha2 secret1
 cargo test -- --ignored
 ```

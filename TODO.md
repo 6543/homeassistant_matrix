@@ -11,7 +11,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
    (listen address, data folder, client token), tests.
 3. [x] Server: account (password login, session restore, logout, status) with
    `matrix-bot`.
-4. [ ] Server: encryption (status, set up identity and return a new recovery key
+4. [x] Server: encryption (status, set up identity and return a new recovery key
    once, restore with recovery key, reset with password).
 5. [ ] Server: rooms list, send text, events for messages and reactions.
 6. [ ] Client: `matrix-ha-client` (connect, handshake, commands, events), tests

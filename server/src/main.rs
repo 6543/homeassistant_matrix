@@ -1,5 +1,6 @@
 mod account;
 mod config;
+mod encryption;
 mod protocol;
 mod server;
 

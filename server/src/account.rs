@@ -25,9 +25,9 @@ struct Saved {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoginArgs {
-    homeserver: String,
-    user: String,
-    password: String,
+    pub(crate) homeserver: String,
+    pub(crate) user: String,
+    pub(crate) password: String,
 }
 
 pub struct Account {
@@ -45,23 +45,57 @@ impl Account {
         let Some(saved) = account.load()? else {
             return Ok(account);
         };
-        let state = matrix_bot::state::State::load(&account.state_dir())?;
-        let Some(session) = state.session else {
+        let Some(bot) = account.restore(&saved, json!({})).await? else {
             tracing::warn!("account saved without a Matrix session, staying logged out");
             return Ok(account);
         };
-        let config = account.matrix_config(
-            &saved,
-            json!({
-                "access_token": session.access_token.expose(),
-                "device_id": session.device_id,
-            }),
-        )?;
-        let bot = Bot::login(config).await?;
-        bot.initial_sync().await?;
         tracing::info!(user = %saved.user, "session restored");
         account.logged_in = Some((saved, bot));
         Ok(account)
+    }
+
+    /// Connect again on the same session, with secrets for the next step:
+    /// `password` (when the homeserver asks for it) and `recovery_key`.
+    /// matrix-bot reads both only from its config.
+    pub async fn reconnect(&mut self, extra: Value) -> Result<(), ApiError> {
+        let Some((saved, bot)) = self.logged_in.take() else {
+            return Err(ApiError::new("not_logged_in", "log in first"));
+        };
+        // two clients must not share the encryption store
+        drop(bot);
+        let with_extra = self.restore(&saved, extra).await;
+        let (bot, result) = match with_extra {
+            Ok(Some(bot)) => (bot, Ok(())),
+            Ok(None) => return Err(internal("the Matrix session is gone")),
+            Err(e) => {
+                tracing::warn!("reconnect failed: {e:#}");
+                // stay logged in without the extra secrets
+                let bot = self.restore(&saved, json!({})).await.map_err(internal)?;
+                let bot = bot.ok_or_else(|| internal("the Matrix session is gone"))?;
+                (bot, Err(ApiError::new("invalid_args", format!("{e:#}"))))
+            }
+        };
+        self.logged_in = Some((saved, bot));
+        result
+    }
+
+    /// Log in with the session matrix-bot saved. `None` without a session.
+    async fn restore(&self, saved: &Saved, extra: Value) -> anyhow::Result<Option<Bot>> {
+        let state = matrix_bot::state::State::load(&self.state_dir())?;
+        let Some(session) = state.session else {
+            return Ok(None);
+        };
+        let mut login = json!({
+            "access_token": session.access_token.expose(),
+            "device_id": session.device_id,
+        });
+        login
+            .as_object_mut()
+            .expect("object literal")
+            .extend(extra.as_object().cloned().unwrap_or_default());
+        let bot = Bot::login(self.matrix_config(saved, login)?).await?;
+        bot.initial_sync().await?;
+        Ok(Some(bot))
     }
 
     pub fn bot(&self) -> Result<&Bot, ApiError> {
@@ -166,18 +200,22 @@ impl Account {
     }
 }
 
-fn internal(e: impl std::fmt::Display) -> ApiError {
+pub(crate) fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::new("internal", e.to_string())
 }
 
 /// Map a login or logout failure to the protocol error codes.
-fn login_error(err: &anyhow::Error) -> ApiError {
+pub(crate) fn login_error(err: &anyhow::Error) -> ApiError {
     let Some(sdk) = err
         .chain()
         .find_map(|e| e.downcast_ref::<matrix_sdk::Error>())
     else {
         return internal(format!("{err:#}"));
     };
+    // asked again for auth after we sent the password: it was wrong
+    if sdk.as_uiaa_response().is_some() {
+        return ApiError::new("invalid_auth", "the homeserver refused the password");
+    }
     match sdk.client_api_error_kind() {
         Some(ErrorKind::Forbidden | ErrorKind::UserDeactivated | ErrorKind::InvalidUsername) => {
             ApiError::new(
@@ -195,7 +233,7 @@ fn login_error(err: &anyhow::Error) -> ApiError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn account(dir: &Path) -> Account {
@@ -235,11 +273,11 @@ mod tests {
         assert!(a.matrix_config(&bad_url, pw).is_err());
     }
 
-    fn env(key: &str, default: &str) -> String {
+    pub(crate) fn env(key: &str, default: &str) -> String {
         std::env::var(key).unwrap_or_else(|_| default.to_string())
     }
 
-    fn login_args(homeserver: &str, password: &str) -> LoginArgs {
+    pub(crate) fn login_args(homeserver: &str, password: &str) -> LoginArgs {
         LoginArgs {
             homeserver: homeserver.into(),
             user: env("MATRIX_HA_TEST_USER", "@ha:localhost"),

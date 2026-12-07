@@ -11,6 +11,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Mutex, mpsc};
 
 use crate::account::Account;
+use crate::encryption;
 use crate::protocol::{self, ApiError, Command};
 
 struct AppState {
@@ -113,6 +114,15 @@ async fn dispatch(state: &AppState, cmd: Command) -> Result<Value, ApiError> {
             state.account.lock().await.login(args).await
         }
         "account.logout" => state.account.lock().await.logout().await,
+        "encryption.status" => encryption::status(state.account.lock().await.bot()?).await,
+        "encryption.setup" => {
+            let args = protocol::args(cmd.args)?;
+            encryption::setup(&mut *state.account.lock().await, args).await
+        }
+        "encryption.reset" => {
+            let args = protocol::args(cmd.args)?;
+            encryption::reset(&mut *state.account.lock().await, args).await
+        }
         other => Err(ApiError::new(
             "unknown_command",
             format!("unknown command {other}"),

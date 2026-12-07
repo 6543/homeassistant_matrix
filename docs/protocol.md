@@ -146,7 +146,8 @@ Result:
   it did not work. Nothing changed. Ask for the recovery key, or reset.
 
 Errors: `not_logged_in`, `password_required`, `approval_required`,
-`invalid_recovery_key` (a key was given and does not work).
+`invalid_auth` (wrong password), `invalid_recovery_key` (a key was given and
+does not work).
 
 ### `encryption.reset`
 
@@ -158,7 +159,8 @@ Args: `password` (optional, needed when the homeserver asks for it).
 
 Result: `{"recovery_key": "..."}`. Shown once, like in `encryption.setup`.
 
-Errors: `not_logged_in`, `password_required`, `approval_required`.
+Errors: `not_logged_in`, `password_required`, `approval_required`,
+`invalid_auth` (wrong password).
 
 ### `rooms.list`
 
