@@ -162,6 +162,25 @@ Result: `{"recovery_key": "..."}`. Shown once, like in `encryption.setup`.
 Errors: `not_logged_in`, `password_required`, `approval_required`,
 `invalid_auth` (wrong password).
 
+### `settings.get`
+
+Result: the current settings.
+
+```json
+{"invite": {"allow_users": ["@alice:example.org"], "allow_servers": ["example.org"]}}
+```
+
+### `settings.set`
+
+Args: the whole settings object, as in `settings.get`. The server saves it and
+applies it to the running session. Result: the saved settings.
+
+- `invite.allow_users`, `invite.allow_servers`: invites from these users or
+  servers are accepted. All other invites are rejected. Both empty: nobody
+  may invite the account.
+
+Errors: `invalid_args` (an entry is not a user ID or server name).
+
 ### `rooms.list`
 
 Result:
@@ -172,12 +191,19 @@ Result:
 
 Joined rooms only.
 
+### `rooms.create_dm`
+
+Opens an encrypted direct chat with a user and invites them.
+
+Args: `user_id`. Result: `{"room_id": "!..."}`
+
 ### `message.send`
 
-Args: `room_id`, `text`, `format` (optional, `plain` or `markdown`, default
-`plain`).
+Args: `room_id`, `text` (plain text).
 
 Result: `{"event_id": "$..."}`
+
+Errors: `invalid_args` (the account is not in the room).
 
 ### `message.react`
 
@@ -185,9 +211,12 @@ Args: `room_id`, `event_id`, `key` (the reaction, for example an emoji).
 
 Result: `{"event_id": "$..."}`
 
+Errors: `invalid_args` (the account is not in the room).
+
 ### `subscribe`
 
-Starts the events on this connection. Result: `{}`
+Starts the events on this connection. A second `subscribe` changes nothing.
+Result: `{}`
 
 ## Events
 

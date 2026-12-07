@@ -1,8 +1,10 @@
 mod account;
+mod chat;
 mod config;
 mod encryption;
 mod protocol;
 mod server;
+mod settings;
 
 use tracing_subscriber::EnvFilter;
 

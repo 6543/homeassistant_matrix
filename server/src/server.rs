@@ -8,14 +8,16 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::Value;
 use tokio::net::TcpListener;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, broadcast, mpsc};
 
 use crate::account::Account;
-use crate::encryption;
 use crate::protocol::{self, ApiError, Command};
+use crate::settings::Settings;
+use crate::{chat, encryption};
 
 struct AppState {
     token: String,
+    events: broadcast::Sender<Value>,
     account: Mutex<Account>,
 }
 
@@ -29,6 +31,7 @@ pub async fn run(
         .route("/ws", get(upgrade))
         .with_state(Arc::new(AppState {
             token,
+            events: account.events(),
             account: Mutex::new(account),
         }));
     axum::serve(listener, app)
@@ -63,6 +66,7 @@ fn same_secret(a: &str, b: &str) -> bool {
 
 async fn connection(mut socket: WebSocket, state: Arc<AppState>) {
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Value>();
+    let mut subscribed = false;
     if send(&mut socket, protocol::server_info()).await.is_err() {
         return;
     }
@@ -70,6 +74,13 @@ async fn connection(mut socket: WebSocket, state: Arc<AppState>) {
         tokio::select! {
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => match protocol::parse(text.as_str()) {
+                    Ok(cmd) if cmd.command == "subscribe" => {
+                        if !subscribed {
+                            subscribed = true;
+                            tokio::spawn(forward_events(state.events.subscribe(), out_tx.clone()));
+                        }
+                        let _ = out_tx.send(protocol::result(cmd.id, serde_json::json!({})));
+                    }
                     Ok(cmd) => {
                         let (state, out) = (state.clone(), out_tx.clone());
                         // commands may take long (login): answer in any order
@@ -102,6 +113,22 @@ async fn connection(mut socket: WebSocket, state: Arc<AppState>) {
     }
 }
 
+async fn forward_events(mut events: broadcast::Receiver<Value>, out: mpsc::UnboundedSender<Value>) {
+    loop {
+        match events.recv().await {
+            Ok(event) => {
+                if out.send(event).is_err() {
+                    return;
+                }
+            }
+            Err(broadcast::error::RecvError::Lagged(n)) => {
+                tracing::warn!("a client was too slow, {n} events dropped");
+            }
+            Err(broadcast::error::RecvError::Closed) => return,
+        }
+    }
+}
+
 async fn send(socket: &mut WebSocket, msg: Value) -> Result<(), axum::Error> {
     socket.send(Message::Text(msg.to_string().into())).await
 }
@@ -122,6 +149,27 @@ async fn dispatch(state: &AppState, cmd: Command) -> Result<Value, ApiError> {
         "encryption.reset" => {
             let args = protocol::args(cmd.args)?;
             encryption::reset(&mut *state.account.lock().await, args).await
+        }
+        "settings.get" => {
+            let settings = state.account.lock().await.settings().clone();
+            serde_json::to_value(settings).map_err(|e| ApiError::new("internal", e.to_string()))
+        }
+        "settings.set" => {
+            let settings: Settings = protocol::args(cmd.args)?;
+            state.account.lock().await.set_settings(settings).await
+        }
+        "rooms.list" => Ok(chat::rooms(state.account.lock().await.bot()?).await),
+        "rooms.create_dm" => {
+            let args = protocol::args(cmd.args)?;
+            chat::create_dm(state.account.lock().await.bot()?, args).await
+        }
+        "message.send" => {
+            let args = protocol::args(cmd.args)?;
+            chat::send(state.account.lock().await.bot()?, args).await
+        }
+        "message.react" => {
+            let args = protocol::args(cmd.args)?;
+            chat::react(state.account.lock().await.bot()?, args).await
         }
         other => Err(ApiError::new(
             "unknown_command",

@@ -1,14 +1,20 @@
-//! The Matrix account: login, restore on start, logout.
+//! The Matrix account: login, restore on start, logout, the sync loop.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use matrix_bot::matrix_sdk;
 use matrix_bot::matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_bot::{Bot, MatrixConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tokio::sync::{broadcast, mpsc};
+use tokio::task::JoinHandle;
 
+use crate::chat;
 use crate::protocol::ApiError;
+use crate::settings::Settings;
 
 const ACCOUNT_FILE: &str = "account.json";
 const STATE_DIR: &str = "matrix";
@@ -30,9 +36,17 @@ pub struct LoginArgs {
     pub(crate) password: String,
 }
 
+struct Session {
+    saved: Saved,
+    bot: Arc<Bot>,
+    sync: JoinHandle<()>,
+}
+
 pub struct Account {
     data_dir: PathBuf,
-    logged_in: Option<(Saved, Bot)>,
+    settings: Settings,
+    events: broadcast::Sender<Value>,
+    logged_in: Option<Session>,
 }
 
 impl Account {
@@ -40,6 +54,8 @@ impl Account {
     pub async fn open(data_dir: &Path) -> anyhow::Result<Self> {
         let mut account = Self {
             data_dir: data_dir.to_path_buf(),
+            settings: Settings::load(data_dir)?,
+            events: broadcast::channel(256).0,
             logged_in: None,
         };
         let Some(saved) = account.load()? else {
@@ -50,69 +66,30 @@ impl Account {
             return Ok(account);
         };
         tracing::info!(user = %saved.user, "session restored");
-        account.logged_in = Some((saved, bot));
+        account.start(saved, bot);
         Ok(account)
     }
 
-    /// Connect again on the same session, with secrets for the next step:
-    /// `password` (when the homeserver asks for it) and `recovery_key`.
-    /// matrix-bot reads both only from its config.
-    pub async fn reconnect(&mut self, extra: Value) -> Result<(), ApiError> {
-        let Some((saved, bot)) = self.logged_in.take() else {
-            return Err(ApiError::new("not_logged_in", "log in first"));
-        };
-        // two clients must not share the encryption store
-        drop(bot);
-        let with_extra = self.restore(&saved, extra).await;
-        let (bot, result) = match with_extra {
-            Ok(Some(bot)) => (bot, Ok(())),
-            Ok(None) => return Err(internal("the Matrix session is gone")),
-            Err(e) => {
-                tracing::warn!("reconnect failed: {e:#}");
-                // stay logged in without the extra secrets
-                let bot = self.restore(&saved, json!({})).await.map_err(internal)?;
-                let bot = bot.ok_or_else(|| internal("the Matrix session is gone"))?;
-                (bot, Err(ApiError::new("invalid_args", format!("{e:#}"))))
-            }
-        };
-        self.logged_in = Some((saved, bot));
-        result
-    }
-
-    /// Log in with the session matrix-bot saved. `None` without a session.
-    async fn restore(&self, saved: &Saved, extra: Value) -> anyhow::Result<Option<Bot>> {
-        let state = matrix_bot::state::State::load(&self.state_dir())?;
-        let Some(session) = state.session else {
-            return Ok(None);
-        };
-        let mut login = json!({
-            "access_token": session.access_token.expose(),
-            "device_id": session.device_id,
-        });
-        login
-            .as_object_mut()
-            .expect("object literal")
-            .extend(extra.as_object().cloned().unwrap_or_default());
-        let bot = Bot::login(self.matrix_config(saved, login)?).await?;
-        bot.initial_sync().await?;
-        Ok(Some(bot))
+    /// Events of the sync loop, as protocol event messages.
+    pub fn events(&self) -> broadcast::Sender<Value> {
+        self.events.clone()
     }
 
     pub fn bot(&self) -> Result<&Bot, ApiError> {
         self.logged_in
             .as_ref()
-            .map(|(_, bot)| bot)
+            .map(|s| s.bot.as_ref())
             .ok_or_else(|| ApiError::new("not_logged_in", "log in first"))
     }
 
     pub async fn status(&self) -> Value {
         match &self.logged_in {
             None => json!({"logged_in": false}),
-            Some((saved, bot)) => json!({
+            Some(s) => json!({
                 "logged_in": true,
-                "homeserver": saved.homeserver,
-                "user_id": bot.user_id(),
-                "device_id": bot.client().device_id().map(|d| d.to_string()),
+                "homeserver": s.saved.homeserver,
+                "user_id": s.bot.user_id(),
+                "device_id": s.bot.client().device_id().map(|d| d.to_string()),
             }),
         }
     }
@@ -136,7 +113,7 @@ impl Account {
             "device_id": bot.client().device_id().map(|d| d.to_string()),
         });
         tracing::info!(user = %saved.user, "logged in");
-        self.logged_in = Some((saved, bot));
+        self.start(saved, bot);
         Ok(result)
     }
 
@@ -146,7 +123,9 @@ impl Account {
             .logout()
             .await
             .map_err(|e| login_error(&anyhow::Error::from(e).context("logout failed")))?;
-        self.logged_in = None;
+        if let Some(session) = self.logged_in.take() {
+            stop(session).await;
+        }
         for path in [self.data_dir.join(ACCOUNT_FILE), self.state_dir()] {
             let removed = if path.is_dir() {
                 std::fs::remove_dir_all(&path)
@@ -162,6 +141,99 @@ impl Account {
         Ok(json!({}))
     }
 
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Save new settings and apply them to the running session.
+    pub async fn set_settings(&mut self, settings: Settings) -> Result<Value, ApiError> {
+        let old = std::mem::replace(&mut self.settings, settings);
+        let probe = Saved {
+            homeserver: "https://example.org".into(),
+            user: "@probe:example.org".into(),
+        };
+        if let Err(e) = self.matrix_config(&probe, json!({"password": "probe"})) {
+            self.settings = old;
+            return Err(ApiError::new("invalid_args", e.to_string()));
+        }
+        self.settings.save(&self.data_dir).map_err(internal)?;
+        if self.logged_in.is_some() {
+            self.reconnect(json!({})).await?;
+        }
+        serde_json::to_value(&self.settings).map_err(internal)
+    }
+
+    /// Connect again on the same session, with secrets for the next step:
+    /// `password` (when the homeserver asks for it) and `recovery_key`.
+    /// matrix-bot reads both only from its config.
+    pub async fn reconnect(&mut self, extra: Value) -> Result<(), ApiError> {
+        let Some(session) = self.logged_in.take() else {
+            return Err(ApiError::new("not_logged_in", "log in first"));
+        };
+        let saved = session.saved.clone();
+        // two clients must not share the encryption store
+        stop(session).await;
+        let with_extra = self.restore(&saved, extra).await;
+        let (bot, result) = match with_extra {
+            Ok(Some(bot)) => (bot, Ok(())),
+            Ok(None) => return Err(internal("the Matrix session is gone")),
+            Err(e) => {
+                tracing::warn!("reconnect failed: {e:#}");
+                // stay logged in without the extra secrets
+                let bot = self.restore(&saved, json!({})).await.map_err(internal)?;
+                let bot = bot.ok_or_else(|| internal("the Matrix session is gone"))?;
+                (bot, Err(ApiError::new("invalid_args", format!("{e:#}"))))
+            }
+        };
+        self.start(saved, bot);
+        result
+    }
+
+    /// Log in with the session matrix-bot saved. `None` without a session.
+    async fn restore(&self, saved: &Saved, extra: Value) -> anyhow::Result<Option<Bot>> {
+        let state = matrix_bot::state::State::load(&self.state_dir())?;
+        let Some(session) = state.session else {
+            return Ok(None);
+        };
+        let mut login = json!({
+            "access_token": session.access_token.expose(),
+            "device_id": session.device_id,
+        });
+        login
+            .as_object_mut()
+            .expect("object literal")
+            .extend(extra.as_object().cloned().unwrap_or_default());
+        let bot = Bot::login(self.matrix_config(saved, login)?).await?;
+        bot.initial_sync().await?;
+        Ok(Some(bot))
+    }
+
+    /// Run the sync loop and turn its updates into protocol events.
+    fn start(&mut self, saved: Saved, bot: Bot) {
+        let bot = Arc::new(bot);
+        let (tx, mut rx) = mpsc::channel(64);
+        let run = bot.run(tx);
+        let events = self.events.clone();
+        let own = bot.user_id();
+        let sync = tokio::spawn(async move {
+            let forward = async {
+                while let Some(update) = rx.recv().await {
+                    if let Some(event) = chat::event(&update, &own) {
+                        // no subscriber is fine
+                        let _ = events.send(event);
+                    }
+                }
+            };
+            tokio::select! {
+                result = run => if let Err(e) = result {
+                    tracing::error!("sync stopped: {e:#}");
+                },
+                () = forward => {}
+            }
+        });
+        self.logged_in = Some(Session { saved, bot, sync });
+    }
+
     fn state_dir(&self) -> PathBuf {
         self.data_dir.join(STATE_DIR)
     }
@@ -174,8 +246,12 @@ impl Account {
             "display_name": DEVICE_NAME,
             // never replace an identity without the user asking for it
             "identity": {"on_unknown": "verify"},
-            // who may invite comes with the room settings
-            "invite": {"empty_means": "nobody"},
+            "invite": {
+                "allow_users": self.settings.invite.allow_users,
+                "allow_servers": self.settings.invite.allow_servers,
+                // a forgotten list locks the account instead of opening it
+                "empty_means": "nobody",
+            },
         });
         config
             .as_object_mut()
@@ -198,6 +274,21 @@ impl Account {
             serde_json::to_vec_pretty(saved)?,
         )
     }
+}
+
+/// Stop the sync loop and wait until no task holds the bot any more, so its
+/// encryption store is closed.
+async fn stop(session: Session) {
+    session.sync.abort();
+    let _ = session.sync.await;
+    let bot = session.bot;
+    for _ in 0..100 {
+        if Arc::strong_count(&bot) == 1 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tracing::warn!("the old Matrix session is still in use");
 }
 
 pub(crate) fn internal(e: impl std::fmt::Display) -> ApiError {
@@ -239,6 +330,8 @@ pub(crate) mod tests {
     fn account(dir: &Path) -> Account {
         Account {
             data_dir: dir.to_path_buf(),
+            settings: Settings::default(),
+            events: broadcast::channel(1).0,
             logged_in: None,
         }
     }

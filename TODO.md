@@ -13,7 +13,8 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
    `matrix-bot`.
 4. [x] Server: encryption (status, set up identity and return a new recovery key
    once, restore with recovery key, reset with password).
-5. [ ] Server: rooms list, send text, events for messages and reactions.
+5. [x] Server: rooms list, send text, events for messages and reactions,
+   invite allow list (`settings.get`, `settings.set`).
 6. [ ] Client: `matrix-ha-client` (connect, handshake, commands, events), tests
    against a fake server.
 7. [ ] Integration: config flow (server URL, login, encryption: show new recovery
@@ -31,9 +32,14 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 14. [ ] CI.
 15. [ ] GitHub mirror and `hacs.json` for the Marketplace.
 16. [x] `flake.nix`: build, checks and dev shell.
+17. [ ] Invite mode `ask` (setting: allow list or ask): invites stay pending,
+    `invite` event for automations, a repair issue with Accept/Reject in the
+    web UI, actions to accept or reject. Needs a matrix-bot change: keep
+    invites instead of rejecting them.
 
 ## Open decisions
 
 - Package names: `matrix-ha-server` (Rust) and `matrix-ha-client` (Python) are
   working names.
 - CI host for step 14.
+- Step 17: how to change matrix-bot (patch for you, or push access).

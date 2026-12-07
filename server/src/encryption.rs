@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::account::{Account, internal, login_error};
 use crate::protocol::ApiError;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupArgs {
     recovery_key: Option<String>,
