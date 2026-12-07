@@ -5,7 +5,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 ## Steps
 
 0. [x] Scaffold.
-1. [ ] Protocol: `docs/protocol.md` with the WebSocket message format, the
+1. [x] Protocol: `docs/protocol.md` with the WebSocket message format, the
    handshake with `schema_version`, and the commands and events of version 1.
 2. [ ] Server: WebSocket skeleton (handshake, unknown command error), config
    (listen address, data folder, client token), tests.
