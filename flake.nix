@@ -69,6 +69,7 @@
             pyproject = true;
             src = ./client;
             build-system = [ python.pkgs.hatchling ];
+            dependencies = [ python.pkgs.aiohttp ];
             nativeCheckInputs = with python.pkgs; [
               pytestCheckHook
               pytest-asyncio

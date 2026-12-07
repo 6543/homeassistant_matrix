@@ -1,1 +1,56 @@
 """Client for matrix-ha-server."""
+
+from .client import SCHEMA_VERSION, MatrixHaClient
+from .errors import (
+    ApprovalRequired,
+    CannotConnect,
+    CommandError,
+    ConnectionClosed,
+    HomeserverUnreachable,
+    IncompatibleServer,
+    InvalidAuth,
+    InvalidRecoveryKey,
+    InvalidToken,
+    MatrixHaError,
+    NotLoggedIn,
+    PasswordRequired,
+)
+from .models import (
+    AccountStatus,
+    EncryptionStatus,
+    Event,
+    InviteSettings,
+    MessageEvent,
+    ReactionEvent,
+    Room,
+    ServerInfo,
+    Settings,
+    SetupResult,
+)
+
+__all__ = [
+    "SCHEMA_VERSION",
+    "AccountStatus",
+    "ApprovalRequired",
+    "CannotConnect",
+    "CommandError",
+    "ConnectionClosed",
+    "EncryptionStatus",
+    "Event",
+    "HomeserverUnreachable",
+    "IncompatibleServer",
+    "InvalidAuth",
+    "InvalidRecoveryKey",
+    "InvalidToken",
+    "InviteSettings",
+    "MatrixHaClient",
+    "MatrixHaError",
+    "MessageEvent",
+    "NotLoggedIn",
+    "PasswordRequired",
+    "ReactionEvent",
+    "Room",
+    "ServerInfo",
+    "Settings",
+    "SetupResult",
+]

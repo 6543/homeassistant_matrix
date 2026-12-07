@@ -15,7 +15,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
    once, restore with recovery key, reset with password).
 5. [x] Server: rooms list, send text, events for messages and reactions,
    invite allow list (`settings.get`, `settings.set`).
-6. [ ] Client: `matrix-ha-client` (connect, handshake, commands, events), tests
+6. [x] Client: `matrix-ha-client` (connect, handshake, commands, events), tests
    against a fake server.
 7. [ ] Integration: config flow (server URL, login, encryption: show new recovery
    key or enter existing one), reauth.
@@ -43,3 +43,10 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
   working names.
 - CI host for step 14.
 - Step 17: how to change matrix-bot (patch for you, or push access).
+
+## Open findings
+
+- Seen once in a manual test: after `settings.set` reconnected the session, the
+  old session was still in use 10 s later (warning "the old Matrix session is
+  still in use"). Not reproduced in the tests. If matrix-bot could change the
+  invite rules of a running session, `settings.set` would not need to reconnect.
