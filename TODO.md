@@ -30,6 +30,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
     image for other install types.
 14. [ ] CI.
 15. [ ] GitHub mirror and `hacs.json` for the Marketplace.
+16. [x] `flake.nix`: build, checks and dev shell.
 
 ## Open decisions
 

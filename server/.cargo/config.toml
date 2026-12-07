@@ -1,0 +1,4 @@
+# matrix-bot is published to the cargo registry on code.obermui.de
+# https://docs.gitea.com/usage/packages/cargo
+[registries.obermui]
+index = "sparse+https://code.obermui.de/api/packages/6543/cargo/"
