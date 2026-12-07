@@ -9,7 +9,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
    handshake with `schema_version`, and the commands and events of version 1.
 2. [x] Server: WebSocket skeleton (handshake, unknown command error), config
    (listen address, data folder, client token), tests.
-3. [ ] Server: account (password login, session restore, logout, status) with
+3. [x] Server: account (password login, session restore, logout, status) with
    `matrix-bot`.
 4. [ ] Server: encryption (status, set up identity and return a new recovery key
    once, restore with recovery key, reset with password).

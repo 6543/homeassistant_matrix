@@ -8,22 +8,28 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::Value;
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::{Mutex, mpsc};
 
+use crate::account::Account;
 use crate::protocol::{self, ApiError, Command};
 
 struct AppState {
     token: String,
+    account: Mutex<Account>,
 }
 
 pub async fn run(
     listener: TcpListener,
     token: String,
+    account: Account,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     let app = Router::new()
         .route("/ws", get(upgrade))
-        .with_state(Arc::new(AppState { token }));
+        .with_state(Arc::new(AppState {
+            token,
+            account: Mutex::new(account),
+        }));
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown)
         .await?;
@@ -99,11 +105,19 @@ async fn send(socket: &mut WebSocket, msg: Value) -> Result<(), axum::Error> {
     socket.send(Message::Text(msg.to_string().into())).await
 }
 
-async fn dispatch(_state: &AppState, cmd: Command) -> Result<Value, ApiError> {
-    Err(ApiError::new(
-        "unknown_command",
-        format!("unknown command {}", cmd.command),
-    ))
+async fn dispatch(state: &AppState, cmd: Command) -> Result<Value, ApiError> {
+    match cmd.command.as_str() {
+        "account.status" => Ok(state.account.lock().await.status().await),
+        "account.login" => {
+            let args = protocol::args(cmd.args)?;
+            state.account.lock().await.login(args).await
+        }
+        "account.logout" => state.account.lock().await.logout().await,
+        other => Err(ApiError::new(
+            "unknown_command",
+            format!("unknown command {other}"),
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -119,7 +133,9 @@ mod tests {
     async fn start() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        tokio::spawn(run(listener, TOKEN.into(), std::future::pending()));
+        let dir = tempfile::tempdir().unwrap().keep();
+        let account = Account::open(&dir).await.unwrap();
+        tokio::spawn(run(listener, TOKEN.into(), account, std::future::pending()));
         format!("ws://{addr}/ws")
     }
 
@@ -185,6 +201,23 @@ mod tests {
         assert_eq!(msg["type"], "error");
         assert_eq!(msg["id"], 1);
         assert_eq!(msg["code"], "unknown_command");
+
+        ws.send(WsMessage::text(r#"{"id": 2, "command": "account.status"}"#))
+            .await
+            .unwrap();
+        let msg = next_json(&mut ws).await;
+        assert_eq!(msg["id"], 2);
+        assert_eq!(msg["result"]["logged_in"], false);
+
+        ws.send(WsMessage::text(r#"{"id": 3, "command": "account.login"}"#))
+            .await
+            .unwrap();
+        assert_eq!(next_json(&mut ws).await["code"], "invalid_args");
+
+        ws.send(WsMessage::text(r#"{"id": 4, "command": "account.logout"}"#))
+            .await
+            .unwrap();
+        assert_eq!(next_json(&mut ws).await["code"], "not_logged_in");
 
         ws.send(WsMessage::text("not json")).await.unwrap();
         let msg = next_json(&mut ws).await;

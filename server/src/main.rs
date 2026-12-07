@@ -1,3 +1,4 @@
+mod account;
 mod config;
 mod protocol;
 mod server;
@@ -10,6 +11,8 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     let config = config::Config::from_env()?;
+    std::fs::create_dir_all(&config.data_dir)?;
+    let account = account::Account::open(&config.data_dir).await?;
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     tracing::info!(
         listen = %config.listen,
@@ -17,7 +20,7 @@ async fn main() -> anyhow::Result<()> {
         version = env!("CARGO_PKG_VERSION"),
         "matrix-ha-server started"
     );
-    server::run(listener, config.token, async {
+    server::run(listener, config.token, account, async {
         let _ = tokio::signal::ctrl_c().await;
     })
     .await

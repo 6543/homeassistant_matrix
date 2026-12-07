@@ -90,19 +90,22 @@ When not logged in, only `{"logged_in": false}`.
 ### `account.login`
 
 Args: `homeserver` (URL starting with `https://` or `http://`), `user` (full
-user ID or local part), `password`.
+user ID like `@ha:example.org`), `password`.
 
 Result: `{"user_id": "...", "device_id": "..."}`
 
 Logs in as a new device. The server keeps the session in its data folder and
 restores it on restart.
 
-Errors: `already_logged_in`, `invalid_auth`, `cannot_connect`.
+Errors: `already_logged_in`, `invalid_args` (bad URL or user ID),
+`invalid_auth`, `cannot_connect`.
 
 ### `account.logout`
 
 Logs out and removes the session and the encryption store of this device.
 Result: `{}`
+
+Errors: `not_logged_in`, `cannot_connect` (nothing was removed).
 
 ### `encryption.status`
 

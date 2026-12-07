@@ -1,6 +1,7 @@
 //! Message format, see docs/protocol.md.
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -12,10 +13,6 @@ pub struct Command {
     pub id: u64,
     pub command: String,
     #[serde(default)]
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the first commands come in step 3")
-    )]
     pub args: Map<String, Value>,
 }
 
@@ -42,6 +39,12 @@ pub fn parse(text: &str) -> Result<Command, (Option<u64>, ApiError)> {
         .map_err(|e| (None, ApiError::new("invalid_message", e.to_string())))?;
     let id = value.get("id").and_then(Value::as_u64);
     serde_json::from_value(value).map_err(|e| (id, ApiError::new("invalid_message", e.to_string())))
+}
+
+/// Read the arguments of a command into `T`.
+pub fn args<T: DeserializeOwned>(args: Map<String, Value>) -> Result<T, ApiError> {
+    serde_json::from_value(Value::Object(args))
+        .map_err(|e| ApiError::new("invalid_args", e.to_string()))
 }
 
 pub fn server_info() -> Value {
@@ -82,6 +85,18 @@ mod tests {
         assert_eq!(parse(r#"{"id": 4}"#).unwrap_err().0, Some(4));
         let (id, err) = parse(r#"{"id": 5, "command": "x", "extra": 1}"#).unwrap_err();
         assert_eq!((id, err.code), (Some(5), "invalid_message"));
+    }
+
+    #[test]
+    fn args_errors() {
+        #[derive(Debug, Deserialize)]
+        struct A {
+            #[allow(dead_code)]
+            x: u32,
+        }
+        let ok: Map<String, Value> = serde_json::from_str(r#"{"x": 1}"#).unwrap();
+        assert!(args::<A>(ok).is_ok());
+        assert_eq!(args::<A>(Map::new()).unwrap_err().code, "invalid_args");
     }
 
     #[test]
