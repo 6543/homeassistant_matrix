@@ -1,0 +1,10 @@
+[package]
+name = "matrix-ha-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT"
+description = "Matrix server for the Home Assistant Matrix integration"
+publish = false
+
+[dependencies]

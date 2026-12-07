@@ -1,0 +1,10 @@
+{
+  "domain": "matrix",
+  "name": "Matrix",
+  "codeowners": ["@6543"],
+  "documentation": "https://code.obermui.de/6543/homeassistant_matrix",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://code.obermui.de/6543/homeassistant_matrix/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
