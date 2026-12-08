@@ -17,6 +17,8 @@ from matrix_ha_client import (
     InvalidAuth,
     InvalidToken,
     MatrixHaClient,
+    MediaEvent,
+    MediaFile,
     MessageEvent,
     ReactionEvent,
     Settings,
@@ -242,3 +244,45 @@ async def test_pending_command_fails_on_close(
     await client.wait_closed()
     with pytest.raises(ConnectionClosed):
         await client.account_status()
+
+
+async def test_media(server: FakeServer, client: MatrixHaClient) -> None:
+    server.handlers["media.send"] = lambda _: {"event_id": "$m"}
+    server.handlers["media.download"] = lambda _: {
+        "name": "a.txt",
+        "mimetype": None,
+        "data": "aGVsbG8=",
+    }
+    event_id = await client.send_media("!r:x", "v.ogg", b"hello", voice=True)
+    assert event_id == "$m"
+    assert server.received[-1]["args"] == {
+        "room_id": "!r:x",
+        "name": "v.ogg",
+        "data": "aGVsbG8=",
+        "voice": True,
+    }
+    assert await client.download_media("!r:x", "$m") == MediaFile(
+        "a.txt", None, b"hello"
+    )
+
+
+async def test_media_event(server: FakeServer, client: MatrixHaClient) -> None:
+    server.handlers["subscribe"] = lambda _: {}
+    server.handlers["account.status"] = lambda _: {"logged_in": False}
+    got: list[object] = []
+    await client.subscribe(got.append)
+    data = {
+        "room_id": "!r:x",
+        "event_id": "$1",
+        "sender": "@a:x",
+        "kind": "audio",
+        "voice": True,
+        "name": "v.ogg",
+        "mimetype": "audio/ogg",
+        "size": None,
+        "duration_ms": 900,
+        "timestamp": 1,
+    }
+    await server.event("media", data)
+    await client.account_status()
+    assert got == [MediaEvent.from_dict(data)]

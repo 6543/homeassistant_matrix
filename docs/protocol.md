@@ -213,6 +213,26 @@ Result: `{"event_id": "$..."}`
 
 Errors: `invalid_args` (the account is not in the room).
 
+### `media.send`
+
+Sends a file. Images, audio and video are sent as such, from the MIME type.
+
+Args: `room_id`, `name` (file name), `data` (the file, base64), `mimetype`
+(optional, guessed from `name`), `caption` (optional), `voice` (optional,
+`true` sends audio as a voice message), `duration_ms` (optional, for voice).
+
+Result: `{"event_id": "$..."}`
+
+A message may be up to 64 MiB, so files up to about 45 MB fit.
+
+### `media.download`
+
+Args: `room_id`, `event_id` (a `media` event).
+
+Result: `{"name": "photo.jpg", "mimetype": "image/jpeg", "data": "<base64>"}`
+
+Errors: `invalid_args` (not in the room, unknown event, not a media message).
+
 ### `subscribe`
 
 Starts the events on this connection. A second `subscribe` changes nothing.
@@ -228,6 +248,16 @@ Result: `{}`
 
 `timestamp` is the server time of the event in milliseconds. Messages from the
 server's own account are not sent.
+
+### `media`
+
+```json
+{"room_id": "!abc:example.org", "event_id": "$...", "sender": "@alice:example.org", "kind": "audio", "voice": true, "name": "voice.ogg", "mimetype": "audio/ogg", "size": 12345, "duration_ms": 4000, "timestamp": 1765100000000}
+```
+
+`kind` is `image`, `audio`, `video` or `file`. `voice` marks a voice message.
+`mimetype`, `size` and `duration_ms` can be `null`. Get the file with
+`media.download`.
 
 ### `reaction`
 

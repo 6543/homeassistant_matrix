@@ -1,6 +1,7 @@
 """WebSocket client for matrix-ha-server."""
 
 import asyncio
+import base64
 import itertools
 import logging
 from collections.abc import Callable
@@ -20,6 +21,7 @@ from .models import (
     AccountStatus,
     EncryptionStatus,
     Event,
+    MediaFile,
     Room,
     ServerInfo,
     Settings,
@@ -27,6 +29,9 @@ from .models import (
 )
 
 SCHEMA_VERSION = 1
+
+# the server takes messages up to this size, files travel base64 encoded
+MAX_MESSAGE = 64 << 20
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,7 +57,9 @@ class MatrixHaClient:
     async def connect(self) -> ServerInfo:
         try:
             self._ws = await self._session.ws_connect(
-                self._url, headers={"Authorization": f"Bearer {self._token}"}
+                self._url,
+                headers={"Authorization": f"Bearer {self._token}"},
+                max_msg_size=MAX_MESSAGE,
             )
         except aiohttp.WSServerHandshakeError as err:
             if err.status == 401:
@@ -184,6 +191,39 @@ class MatrixHaClient:
     async def react(self, room_id: str, event_id: str, key: str) -> str:
         args = {"room_id": room_id, "event_id": event_id, "key": key}
         return str((await self.command("message.react", args))["event_id"])
+
+    async def send_media(
+        self,
+        room_id: str,
+        name: str,
+        data: bytes,
+        *,
+        mimetype: str | None = None,
+        caption: str | None = None,
+        voice: bool = False,
+        duration_ms: int | None = None,
+    ) -> str:
+        """Send a file; `voice` sends audio as a voice message."""
+        args: dict[str, Any] = {
+            "room_id": room_id,
+            "name": name,
+            "data": base64.b64encode(data).decode(),
+            "voice": voice,
+        }
+        optional = {
+            "mimetype": mimetype,
+            "caption": caption,
+            "duration_ms": duration_ms,
+        }
+        args |= {k: v for k, v in optional.items() if v is not None}
+        return str((await self.command("media.send", args))["event_id"])
+
+    async def download_media(self, room_id: str, event_id: str) -> MediaFile:
+        args = {"room_id": room_id, "event_id": event_id}
+        result = await self.command("media.download", args)
+        return MediaFile(
+            result["name"], result.get("mimetype"), base64.b64decode(result["data"])
+        )
 
     async def settings(self) -> Settings:
         return Settings.from_dict(await self.command("settings.get"))

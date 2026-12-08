@@ -28,7 +28,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 10. [x] Integration: import of the old YAML `matrix:` config (asks for the
     server, logs in with the YAML login, takes over the joined rooms), repair
     issue, legacy `notify` platform keeps working.
-11. [ ] Server and integration: images, files and voice messages.
+11. [x] Server and integration: images, files and voice messages (`media`
+    event, `matrix.send_file` on the notify entity, `matrix.download_file` on
+    the event entity). Needs client 0.2.0 in the registry.
 12. [ ] Integration: `assist_satellite` for a direct chat (voice message in,
     Assist, voice message out).
 13. [ ] App: Dockerfile, `config.yaml`, discovery (`async_step_hassio`), container

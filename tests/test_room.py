@@ -1,5 +1,6 @@
 """Tests for rooms: subentries, notify and event entities, the react action."""
 
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 from homeassistant.components.notify import (
@@ -12,9 +13,15 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID, ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from matrix_ha_client import CommandError, MessageEvent, ReactionEvent
+from matrix_ha_client import (
+    CommandError,
+    MediaEvent,
+    MediaFile,
+    MessageEvent,
+    ReactionEvent,
+)
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -173,3 +180,74 @@ async def test_add_room_not_loaded(
     result = await start_subentry(hass, room_entry)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "not_loaded"
+
+
+async def test_media_event(
+    hass: HomeAssistant, mock_client: AsyncMock, room_entry: MockConfigEntry
+) -> None:
+    await setup(hass, room_entry)
+    (listener,) = mock_client.listeners
+    listener(
+        MediaEvent(
+            ROOM_ID, "$v", "@alice:x", "audio", True, "v.ogg", "audio/ogg", 9, 900, 1
+        )
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get(EVENT)
+    assert state.attributes["event_type"] == "media"
+    assert state.attributes["voice"] is True
+    assert state.attributes["name"] == "v.ogg"
+
+
+async def test_send_file(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    room_entry: MockConfigEntry,
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "snap.jpg"
+    file.write_bytes(b"jpeg")
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    await setup(hass, room_entry)
+    data = {ATTR_ENTITY_ID: NOTIFY, "file": str(file), "caption": "Door"}
+    await hass.services.async_call(DOMAIN, "send_file", data, blocking=True)
+    mock_client.send_media.assert_called_with(
+        ROOM_ID, "snap.jpg", b"jpeg", caption="Door", voice=False
+    )
+
+    mock_client.send_media.side_effect = CommandError("internal", "")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "send_file", data, blocking=True)
+
+    outside = {ATTR_ENTITY_ID: NOTIFY, "file": "/etc/passwd"}
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "send_file", outside, blocking=True)
+
+
+async def test_download_file(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    room_entry: MockConfigEntry,
+    tmp_path: Path,
+) -> None:
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    mock_client.download_media.return_value = MediaFile(
+        "../../evil.txt", "text/plain", b"hello"
+    )
+    await setup(hass, room_entry)
+    data = {ATTR_ENTITY_ID: EVENT, "event_id": "$f", "directory": str(tmp_path)}
+    response = await hass.services.async_call(
+        DOMAIN, "download_file", data, blocking=True, return_response=True
+    )
+    saved = tmp_path / "evil.txt"
+    assert response == {EVENT: {"path": str(saved), "mimetype": "text/plain"}}
+    assert saved.read_bytes() == b"hello"
+    mock_client.download_media.assert_called_with(ROOM_ID, "$f")
+
+    mock_client.download_media.side_effect = CommandError("invalid_args", "")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "download_file", data, blocking=True)
+
+    outside = {ATTR_ENTITY_ID: EVENT, "event_id": "$f", "directory": "/etc"}
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "download_file", outside, blocking=True)

@@ -214,7 +214,8 @@
           "event_type": {
             "state": {
               "message": "Message",
-              "reaction": "Reaction"
+              "reaction": "Reaction",
+              "media": "File"
             }
           }
         }
@@ -227,6 +228,12 @@
     },
     "not_loaded": {
       "message": "The Matrix integration is not running."
+    },
+    "path_not_allowed": {
+      "message": "Home Assistant may not use {path}. Add it to allowlist_external_dirs."
+    },
+    "download_failed": {
+      "message": "Downloading the file from Matrix failed."
     }
   },
   "services": {
@@ -249,6 +256,38 @@
         "key": {
           "name": "Reaction",
           "description": "The reaction, for example an emoji."
+        }
+      }
+    },
+    "send_file": {
+      "name": "Send file",
+      "description": "Sends a file from the Home Assistant host to the room.",
+      "fields": {
+        "file": {
+          "name": "File",
+          "description": "Path of the file. It must be in an allowed folder."
+        },
+        "caption": {
+          "name": "Caption",
+          "description": "Text shown with the file."
+        },
+        "voice": {
+          "name": "Voice message",
+          "description": "Send audio as a voice message."
+        }
+      }
+    },
+    "download_file": {
+      "name": "Download file",
+      "description": "Saves the file of a message from the room on the Home Assistant host.",
+      "fields": {
+        "event_id": {
+          "name": "Event ID",
+          "description": "The message with the file, from the Messages event entity."
+        },
+        "directory": {
+          "name": "Folder",
+          "description": "Where to save the file. It must be an allowed folder."
         }
       }
     }

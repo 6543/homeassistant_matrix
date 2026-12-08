@@ -113,9 +113,46 @@ class ReactionEvent:
         return cls(d["room_id"], d["event_id"], d["sender"], d["relates_to"], d["key"])
 
 
-type Event = MessageEvent | ReactionEvent
+@dataclass(frozen=True)
+class MediaEvent:
+    room_id: str
+    event_id: str
+    sender: str
+    kind: str
+    voice: bool
+    name: str
+    mimetype: str | None
+    size: int | None
+    duration_ms: int | None
+    timestamp: int
 
-EVENTS: dict[str, type[MessageEvent] | type[ReactionEvent]] = {
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Self:
+        return cls(
+            d["room_id"],
+            d["event_id"],
+            d["sender"],
+            d["kind"],
+            d["voice"],
+            d["name"],
+            d.get("mimetype"),
+            d.get("size"),
+            d.get("duration_ms"),
+            d["timestamp"],
+        )
+
+
+@dataclass(frozen=True)
+class MediaFile:
+    name: str
+    mimetype: str | None
+    data: bytes
+
+
+type Event = MessageEvent | ReactionEvent | MediaEvent
+
+EVENTS: dict[str, type[MessageEvent] | type[ReactionEvent] | type[MediaEvent]] = {
     "message": MessageEvent,
     "reaction": ReactionEvent,
+    "media": MediaEvent,
 }

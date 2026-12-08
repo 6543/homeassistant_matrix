@@ -1,6 +1,12 @@
 //! Rooms, messages and the events of the sync loop.
 
-use matrix_bot::{Bot, EventKind, Message, Update};
+use std::time::Duration;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use matrix_bot::matrix_sdk::attachment::{AttachmentConfig, AttachmentInfo, BaseAudioInfo};
+use matrix_bot::matrix_sdk::ruma::events::room::message::TextMessageEventContent;
+use matrix_bot::{Bot, EventKind, MediaKind, Message, Update, Upload};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -71,6 +77,93 @@ pub async fn react(bot: &Bot, args: ReactArgs) -> Result<Value, ApiError> {
     Ok(json!({"event_id": event_id}))
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SendMediaArgs {
+    room_id: String,
+    name: String,
+    data: String,
+    mimetype: Option<String>,
+    caption: Option<String>,
+    #[serde(default)]
+    voice: bool,
+    duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DownloadArgs {
+    room_id: String,
+    event_id: String,
+}
+
+pub async fn send_media(bot: &Bot, args: SendMediaArgs) -> Result<Value, ApiError> {
+    joined(bot, &args.room_id)?;
+    let data = BASE64
+        .decode(&args.data)
+        .map_err(|e| ApiError::new("invalid_args", format!("data is not base64: {e}")))?;
+    let event_id = if args.voice {
+        send_voice(bot, args, data).await?
+    } else {
+        let upload = Upload {
+            filename: args.name,
+            data,
+            mimetype: args.mimetype,
+            caption: args.caption,
+        };
+        bot.send_media(&args.room_id, upload)
+            .await
+            .map_err(|e| login_error(&e))?
+    };
+    Ok(json!({"event_id": event_id}))
+}
+
+/// matrix-bot's Upload has no voice flag: send through the SDK with voice info.
+async fn send_voice(bot: &Bot, args: SendMediaArgs, data: Vec<u8>) -> Result<String, ApiError> {
+    let mime = args
+        .mimetype
+        .as_deref()
+        .unwrap_or("audio/ogg")
+        .parse()
+        .map_err(|e| ApiError::new("invalid_args", format!("bad MIME type: {e}")))?;
+    let info = BaseAudioInfo {
+        duration: args.duration_ms.map(Duration::from_millis),
+        size: u32::try_from(data.len()).ok().map(Into::into),
+        waveform: None,
+    };
+    let config = AttachmentConfig::new()
+        .info(AttachmentInfo::Voice(info))
+        .caption(args.caption.map(TextMessageEventContent::plain));
+    let room = bot
+        .room(&args.room_id)
+        .map_err(|e| ApiError::new("invalid_args", format!("{e:#}")))?;
+    let response = room
+        .send_attachment(args.name, &mime, data, config)
+        .await
+        .map_err(|e| login_error(&anyhow::Error::from(e)))?;
+    Ok(response.event_id.to_string())
+}
+
+pub async fn download_media(bot: &Bot, args: DownloadArgs) -> Result<Value, ApiError> {
+    joined(bot, &args.room_id)?;
+    let event = bot
+        .fetch_event(&args.room_id, &args.event_id)
+        .await
+        .map_err(|e| ApiError::new("invalid_args", format!("{e:#}")))?;
+    let EventKind::Media(media) = &event.kind else {
+        return Err(ApiError::new("invalid_args", "not a media message"));
+    };
+    let data = bot
+        .download_media(&event)
+        .await
+        .map_err(|e| login_error(&e))?;
+    Ok(json!({
+        "name": media.body,
+        "mimetype": media.mimetype,
+        "data": BASE64.encode(data),
+    }))
+}
+
 fn joined(bot: &Bot, room_id: &str) -> Result<(), ApiError> {
     bot.room(room_id)
         .map(|_| ())
@@ -94,6 +187,27 @@ pub fn event(update: &Update, own_user: &str) -> Option<Value> {
                 "event_id": ev.id,
                 "sender": ev.sender,
                 "text": text.body,
+                "timestamp": ev.ts_ms,
+            }),
+        ),
+        EventKind::Media(media) => (
+            "media",
+            json!({
+                "room_id": ev.room_id,
+                "event_id": ev.id,
+                "sender": ev.sender,
+                "kind": match media.kind {
+                    MediaKind::Image => "image",
+                    MediaKind::Audio => "audio",
+                    MediaKind::Video => "video",
+                    MediaKind::File => "file",
+                },
+                // https://github.com/matrix-org/matrix-spec-proposals/pull/3245
+                "voice": ev.raw["content"].get("org.matrix.msc3245.voice").is_some(),
+                "name": media.body,
+                "mimetype": media.mimetype,
+                "size": media.size,
+                "duration_ms": media.duration_ms,
                 "timestamp": ev.ts_ms,
             }),
         ),
@@ -263,6 +377,77 @@ mod tests {
         .await;
         assert_eq!(got["data"]["key"], "🎉");
 
+        // media: account -> human (image, voice), human -> account (file)
+        let image = SendMediaArgs {
+            room_id: dm.clone(),
+            name: "pixel.png".into(),
+            data: BASE64.encode(b"not really a png"),
+            mimetype: Some("image/png".into()),
+            caption: None,
+            voice: false,
+            duration_ms: None,
+        };
+        let image_id = send_media(a.bot().unwrap(), image).await.unwrap()["event_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let voice = SendMediaArgs {
+            room_id: dm.clone(),
+            name: "voice.ogg".into(),
+            data: BASE64.encode(b"OggS fake voice"),
+            mimetype: None,
+            caption: None,
+            voice: true,
+            duration_ms: Some(1200),
+        };
+        let voice_id = send_media(a.bot().unwrap(), voice).await.unwrap()["event_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        for (id, want) in [(&image_id, MediaKind::Image), (&voice_id, MediaKind::Audio)] {
+            let (kind, is_voice) = wait_for(
+                async || human_rx.recv().await,
+                |u| match u {
+                    Update::Event(ev) if ev.id == *id => match &ev.kind {
+                        EventKind::Media(m) => Some((
+                            m.kind,
+                            ev.raw["content"].get("org.matrix.msc3245.voice").is_some(),
+                        )),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+            )
+            .await;
+            assert_eq!(kind, want);
+            assert_eq!(is_voice, id == &voice_id);
+        }
+        let file = matrix_bot::Upload::new("notes.txt", b"hello file".to_vec());
+        let file_id = human.send_media(&dm, file).await.unwrap();
+        let got = wait_for(
+            async || events.recv().await.ok(),
+            |e| (e["event"] == "media" && e["data"]["event_id"] == file_id).then(|| e.clone()),
+        )
+        .await;
+        assert_eq!(got["data"]["kind"], "file");
+        assert_eq!(got["data"]["voice"], false);
+        let download = DownloadArgs {
+            room_id: dm.clone(),
+            event_id: file_id.clone(),
+        };
+        let downloaded = download_media(a.bot().unwrap(), download).await.unwrap();
+        assert_eq!(downloaded["name"], "notes.txt");
+        let bytes = BASE64.decode(downloaded["data"].as_str().unwrap()).unwrap();
+        assert_eq!(bytes, b"hello file");
+        let not_media = DownloadArgs {
+            room_id: dm.clone(),
+            event_id: human_msg.clone(),
+        };
+        let err = download_media(a.bot().unwrap(), not_media)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "invalid_args");
+
         // the human is on the allow list: the account joins the human's DM
         let human_dm = human.create_dm(ha_user).await.unwrap();
         tokio::time::timeout(Duration::from_secs(30), async {
@@ -327,6 +512,27 @@ mod tests {
         assert_eq!(ev["event"], "reaction");
         assert_eq!(ev["data"]["relates_to"], "$t");
         assert_eq!(ev["data"]["key"], "👍");
+    }
+
+    #[test]
+    fn media_event() {
+        let kind = EventKind::Media(matrix_bot::Media {
+            kind: MediaKind::Audio,
+            body: "voice.ogg".into(),
+            mimetype: Some("audio/ogg".into()),
+            size: Some(10),
+            duration_ms: Some(1500),
+        });
+        let Update::Event(mut ev) = update("@a:x", kind) else {
+            unreachable!()
+        };
+        ev.raw = json!({"content": {"org.matrix.msc3245.voice": {}}});
+        let e = event(&Update::Event(ev), "@ha:x").unwrap();
+        assert_eq!(e["event"], "media");
+        assert_eq!(e["data"]["kind"], "audio");
+        assert_eq!(e["data"]["voice"], true);
+        assert_eq!(e["data"]["duration_ms"], 1500);
+        assert_eq!(e["data"]["name"], "voice.ogg");
     }
 
     #[test]

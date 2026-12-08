@@ -1,5 +1,6 @@
 """Send messages to a Matrix room."""
 
+from pathlib import Path
 from typing import Any
 
 from homeassistant.components.notify import (
@@ -11,7 +12,7 @@ from homeassistant.components.notify import (
     NotifyEntityFeature,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
@@ -85,6 +86,27 @@ class MatrixNotifyEntity(MatrixRoomEntity, NotifyEntity):
         text = f"{title}\n{message}" if title else message
         try:
             await self.entry.runtime_data.send_message(self.room_id, text)
+        except MatrixHaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="send_failed"
+            ) from err
+
+    async def async_send_file(
+        self, file: str, caption: str | None = None, voice: bool = False
+    ) -> None:
+        """Send a file from the Home Assistant host to the room."""
+        if not self.hass.config.is_allowed_path(file):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="path_not_allowed",
+                translation_placeholders={"path": file},
+            )
+        path = Path(file)
+        data = await self.hass.async_add_executor_job(path.read_bytes)
+        try:
+            await self.entry.runtime_data.send_media(
+                self.room_id, path.name, data, caption=caption, voice=voice
+            )
         except MatrixHaError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="send_failed"

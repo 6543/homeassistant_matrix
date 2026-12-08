@@ -1,16 +1,30 @@
 """Messages and reactions in a Matrix room as events."""
 
 from dataclasses import asdict
+from pathlib import Path
 
 from homeassistant.components.event import EventEntity
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, ServiceResponse, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from matrix_ha_client import Event, MessageEvent
+from matrix_ha_client import (
+    Event,
+    MatrixHaError,
+    MediaEvent,
+    MessageEvent,
+    ReactionEvent,
+)
 
 from . import MatrixConfigEntry
-from .const import SUBENTRY_ROOM, signal_room_event
+from .const import DOMAIN, SUBENTRY_ROOM, signal_room_event
 from .entity import MatrixRoomEntity
+
+EVENT_TYPES: dict[type, str] = {
+    MessageEvent: "message",
+    ReactionEvent: "reaction",
+    MediaEvent: "media",
+}
 
 
 async def async_setup_entry(
@@ -31,7 +45,7 @@ class MatrixEventEntity(MatrixRoomEntity, EventEntity):
     """Fires for each message and reaction in the room."""
 
     _attr_translation_key = "room"
-    _attr_event_types = ["message", "reaction"]
+    _attr_event_types = list(EVENT_TYPES.values())
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -47,6 +61,26 @@ class MatrixEventEntity(MatrixRoomEntity, EventEntity):
     def _handle(self, event: Event) -> None:
         data = asdict(event)
         data.pop("room_id")
-        kind = "message" if isinstance(event, MessageEvent) else "reaction"
-        self._trigger_event(kind, data)
+        self._trigger_event(EVENT_TYPES[type(event)], data)
         self.async_write_ha_state()
+
+    async def async_download_file(
+        self, event_id: str, directory: str
+    ) -> ServiceResponse:
+        """Save the file of a media message on the Home Assistant host."""
+        if not self.hass.config.is_allowed_path(directory):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="path_not_allowed",
+                translation_placeholders={"path": directory},
+            )
+        try:
+            media = await self.entry.runtime_data.download_media(self.room_id, event_id)
+        except MatrixHaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="download_failed"
+            ) from err
+        # the name comes from the sender: keep only the last part
+        path = Path(directory) / (Path(media.name).name or event_id)
+        await self.hass.async_add_executor_job(path.write_bytes, media.data)
+        return {"path": str(path), "mimetype": media.mimetype}

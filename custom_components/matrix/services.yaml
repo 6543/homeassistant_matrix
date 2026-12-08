@@ -20,3 +20,37 @@ react:
       example: "👍"
       selector:
         text:
+send_file:
+  target:
+    entity:
+      integration: matrix
+      domain: notify
+  fields:
+    file:
+      required: true
+      example: "/config/www/snapshot.jpg"
+      selector:
+        text:
+    caption:
+      selector:
+        text:
+    voice:
+      default: false
+      selector:
+        boolean:
+download_file:
+  target:
+    entity:
+      integration: matrix
+      domain: event
+  fields:
+    event_id:
+      required: true
+      example: "$event"
+      selector:
+        text:
+    directory:
+      required: true
+      example: "/config/matrix"
+      selector:
+        text:

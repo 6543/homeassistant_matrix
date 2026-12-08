@@ -15,6 +15,9 @@ use crate::protocol::{self, ApiError, Command};
 use crate::settings::Settings;
 use crate::{chat, encryption};
 
+// files travel base64 encoded inside one message
+const MAX_MESSAGE: usize = 64 << 20;
+
 struct AppState {
     token: String,
     events: broadcast::Sender<Value>,
@@ -52,7 +55,9 @@ async fn upgrade(
     if !given.is_some_and(|t| same_secret(t, &state.token)) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    ws.on_upgrade(move |socket| connection(socket, state))
+    ws.max_message_size(MAX_MESSAGE)
+        .max_frame_size(MAX_MESSAGE)
+        .on_upgrade(move |socket| connection(socket, state))
 }
 
 // no early exit on the first different byte
@@ -170,6 +175,14 @@ async fn dispatch(state: &AppState, cmd: Command) -> Result<Value, ApiError> {
         "message.react" => {
             let args = protocol::args(cmd.args)?;
             chat::react(state.account.lock().await.bot()?, args).await
+        }
+        "media.send" => {
+            let args = protocol::args(cmd.args)?;
+            chat::send_media(state.account.lock().await.bot()?, args).await
+        }
+        "media.download" => {
+            let args = protocol::args(cmd.args)?;
+            chat::download_media(state.account.lock().await.bot()?, args).await
         }
         other => Err(ApiError::new(
             "unknown_command",

@@ -9,6 +9,12 @@
   "services": {
     "react": {
       "service": "mdi:emoticon-happy-outline"
+    },
+    "send_file": {
+      "service": "mdi:file-send"
+    },
+    "download_file": {
+      "service": "mdi:file-download"
     }
   }
 }
