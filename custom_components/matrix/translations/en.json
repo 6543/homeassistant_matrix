@@ -94,5 +94,71 @@
       "reauth_successful": "Done.",
       "wrong_account": "This is a different Matrix account than before."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Matrix",
+        "description": "Encryption: {identity}. This device verified: {device_verified}. Key backup: {backup}.",
+        "menu_options": {
+          "invites": "Who may invite the account",
+          "restore": "Enter the recovery key",
+          "reset": "Reset the encryption"
+        }
+      },
+      "invites": {
+        "title": "Invites",
+        "description": "Home Assistant joins rooms when one of these users or servers invites it. Other invites are rejected. Leave both empty to reject all invites.",
+        "data": {
+          "allow_users": "Users",
+          "allow_servers": "Servers"
+        },
+        "data_description": {
+          "allow_users": "Matrix IDs, for example @alice:example.org",
+          "allow_servers": "Server names, for example example.org"
+        }
+      },
+      "restore": {
+        "title": "Recovery key",
+        "data": {
+          "recovery_key": "Recovery key"
+        }
+      },
+      "reset": {
+        "title": "Reset the encryption",
+        "description": "This makes a new recovery key. Old encrypted messages can no longer be read, and other people see that the account changed. If the homeserver asks for approval, open {url}.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "Needed when the homeserver asks for it."
+        }
+      },
+      "recovery_key": {
+        "title": "Save your recovery key",
+        "description": "Store this key somewhere safe, for example in a password manager. You need it to restore the encryption. Home Assistant shows it only now.\n\n`{recovery_key}`",
+        "data": {
+          "saved": "I saved the recovery key"
+        }
+      }
+    },
+    "error": {
+      "invalid_invite": "Check the users and servers: each user needs a full Matrix ID, each server a server name.",
+      "invalid_recovery_key": "This recovery key does not work for this account.",
+      "password_required": "The homeserver wants the account password.",
+      "invalid_auth": "Wrong password.",
+      "approval_required": "The homeserver wants approval. Open the link in the description, then try again.",
+      "confirm_saved": "Confirm that you saved the recovery key.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "not_loaded": "The integration is not running. Check the connection to the Matrix server."
+    }
+  },
+  "issues": {
+    "encryption_not_ready": {
+      "title": "Matrix encryption not ready for {account}",
+      "description": "Home Assistant cannot fully use encryption for {account}: the account is not unlocked, this device is not verified, or the key backup is off. Open the Matrix integration options and enter the recovery key, or reset the encryption."
+    }
   }
 }

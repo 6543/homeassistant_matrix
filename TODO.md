@@ -19,8 +19,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
    against a fake server.
 7. [x] Integration: config flow (server URL, login, encryption: show new recovery
    key or enter existing one), reauth.
-8. [ ] Integration: options flow (reset encryption, status), repairs for an
-   unverified device or a missing key backup.
+8. [x] Integration: options flow (reset encryption, status), repairs for an
+   unverified device or a missing key backup. Invite allow list in the
+   options, pushed to the server on setup.
 9. [ ] Integration: rooms as subentries, notify entity, event entity, actions
    `send_message` and `react`.
 10. [ ] Integration: import of the old YAML `matrix:` config.

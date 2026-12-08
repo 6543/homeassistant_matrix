@@ -5,7 +5,7 @@ from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.const import CONF_TOKEN, CONF_URL
-from matrix_ha_client import AccountStatus, EncryptionStatus, SetupResult
+from matrix_ha_client import AccountStatus, EncryptionStatus, Settings, SetupResult
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -44,6 +44,8 @@ def mock_client() -> Generator[AsyncMock]:
         )
         client.encryption_setup.return_value = SetupResult("ready")
         client.encryption_reset.return_value = "NEW KEY"
+        client.settings.return_value = Settings()
+        client.set_settings.side_effect = lambda s: s
         client.wait_closed.side_effect = _forever
         yield client
 

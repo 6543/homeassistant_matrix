@@ -4,8 +4,16 @@ from collections.abc import Mapping
 import logging
 from typing import Any
 
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_PASSWORD, CONF_TOKEN, CONF_URL, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -21,13 +29,24 @@ from matrix_ha_client import (
     InvalidAuth,
     InvalidRecoveryKey,
     InvalidToken,
+    InviteSettings,
     MatrixHaClient,
     PasswordRequired,
+    Settings,
     SetupResult,
 )
 import voluptuous as vol
 
-from .const import CONF_HOMESERVER, CONF_RECOVERY_KEY, CONF_SAVED, DOMAIN
+from . import MatrixConfigEntry
+from .const import (
+    CONF_ALLOW_SERVERS,
+    CONF_ALLOW_USERS,
+    CONF_HOMESERVER,
+    CONF_RECOVERY_KEY,
+    CONF_SAVED,
+    DOMAIN,
+)
+from .encryption import async_check_encryption
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,12 +67,25 @@ LOGIN_SCHEMA = vol.Schema(
 OPTIONAL_PASSWORD_SCHEMA = vol.Schema({vol.Optional(CONF_PASSWORD): PASSWORD})
 RECOVERY_KEY_SCHEMA = vol.Schema({vol.Required(CONF_RECOVERY_KEY): PASSWORD})
 SAVED_SCHEMA = vol.Schema({vol.Required(CONF_SAVED, default=False): bool})
+LIST = TextSelector(TextSelectorConfig(multiple=True))
+INVITES_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_ALLOW_USERS, default=[]): LIST,
+        vol.Optional(CONF_ALLOW_SERVERS, default=[]): LIST,
+    }
+)
 
 
 class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
     """Connect to the Matrix server, log in and set up the encryption."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> MatrixOptionsFlow:
+        """Invite settings and the encryption of a set-up account."""
+        return MatrixOptionsFlow()
 
     def __init__(self) -> None:
         self._client: MatrixHaClient | None = None
@@ -305,3 +337,129 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         """Close the connection of an abandoned flow."""
         if self._client is not None:
             self.hass.async_create_task(self._client.disconnect())
+
+
+class MatrixOptionsFlow(OptionsFlowWithReload):
+    """Invite settings, restore or reset the encryption."""
+
+    config_entry: MatrixConfigEntry
+
+    def __init__(self) -> None:
+        self._recovery_key = ""
+        self._approval_url = ""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the encryption status and what can be changed."""
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        status = await self.config_entry.runtime_data.encryption_status()
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["invites", "restore", "reset"],
+            description_placeholders={
+                "identity": status.identity,
+                "device_verified": "yes" if status.device_verified else "no",
+                "backup": status.backup,
+            },
+        )
+
+    async def async_step_invites(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Who may invite the account."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            settings = Settings(
+                InviteSettings(
+                    user_input[CONF_ALLOW_USERS], user_input[CONF_ALLOW_SERVERS]
+                )
+            )
+            try:
+                await self.config_entry.runtime_data.set_settings(settings)
+            except CommandError as err:
+                if err.code != "invalid_args":
+                    _LOGGER.exception("Unexpected error")
+                    errors["base"] = "unknown"
+                else:
+                    errors["base"] = "invalid_invite"
+            else:
+                return self.async_create_entry(
+                    data={**self.config_entry.options, **user_input}
+                )
+        return self.async_show_form(
+            step_id="invites",
+            data_schema=self.add_suggested_values_to_schema(
+                INVITES_SCHEMA, user_input or self.config_entry.options
+            ),
+            errors=errors,
+        )
+
+    async def async_step_restore(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Unlock the encryption with the recovery key."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                await self.config_entry.runtime_data.encryption_setup(
+                    recovery_key=user_input[CONF_RECOVERY_KEY]
+                )
+            except InvalidRecoveryKey:
+                errors["base"] = "invalid_recovery_key"
+            else:
+                return await self._done()
+        return self.async_show_form(
+            step_id="restore", data_schema=RECOVERY_KEY_SCHEMA, errors=errors
+        )
+
+    async def async_step_reset(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Replace the encryption identity."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                key = await self.config_entry.runtime_data.encryption_reset(
+                    user_input.get(CONF_PASSWORD)
+                )
+            except PasswordRequired:
+                errors["base"] = "password_required"
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except ApprovalRequired as err:
+                self._approval_url = err.url
+                errors["base"] = "approval_required"
+            else:
+                self._recovery_key = key
+                return await self.async_step_recovery_key()
+        return self.async_show_form(
+            step_id="reset",
+            data_schema=OPTIONAL_PASSWORD_SCHEMA,
+            errors=errors,
+            description_placeholders={"url": self._approval_url},
+        )
+
+    async def async_step_recovery_key(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the new recovery key once."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input[CONF_SAVED]:
+                return await self._done()
+            errors["base"] = "confirm_saved"
+        return self.async_show_form(
+            step_id="recovery_key",
+            data_schema=SAVED_SCHEMA,
+            errors=errors,
+            description_placeholders={"recovery_key": self._recovery_key},
+        )
+
+    async def _done(self) -> ConfigFlowResult:
+        entry = self.config_entry
+        await async_check_encryption(
+            self.hass, entry.entry_id, entry.title, entry.runtime_data
+        )
+        return self.async_create_entry(data=dict(entry.options))
