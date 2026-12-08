@@ -10,6 +10,7 @@ from homeassistant.config_entries import (
     ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
+    ConfigSubentryData,
     ConfigSubentryFlow,
     OptionsFlow,
     SubentryFlowResult,
@@ -49,6 +50,7 @@ from .const import (
     CONF_HOMESERVER,
     CONF_RECOVERY_KEY,
     CONF_ROOM_ID,
+    CONF_ROOMS,
     CONF_SAVED,
     CONF_USER_ID,
     DOMAIN,
@@ -109,6 +111,7 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         self._user_id = ""
         self._recovery_key = ""
         self._approval_url = ""
+        self._import: dict[str, Any] = {}
 
     @property
     def client(self) -> MatrixHaClient:
@@ -129,6 +132,30 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input),
             errors=errors,
+        )
+
+    async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        """The YAML config of the core Matrix integration."""
+        await self.async_set_unique_id(import_data[CONF_USERNAME])
+        self._abort_if_unique_id_configured()
+        self._import = import_data
+        return await self.async_step_import_server()
+
+    async def async_step_import_server(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """YAML has no Matrix server: ask for it."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await self._connect(user_input[CONF_URL], user_input[CONF_TOKEN])
+            if not errors:
+                self._data = user_input
+                return await self._after_connect()
+        return self.async_show_form(
+            step_id="import_server",
+            data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input),
+            errors=errors,
+            description_placeholders={"user": self._import[CONF_USERNAME]},
         )
 
     async def async_step_reauth(
@@ -304,6 +331,15 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _after_connect(self) -> ConfigFlowResult:
         status = await self.client.account_status()
+        if not status.logged_in and self._import:
+            # log in with the YAML credentials, the form shows what failed
+            return await self.async_step_login(
+                {
+                    CONF_HOMESERVER: self._import[CONF_HOMESERVER],
+                    CONF_USERNAME: self._import[CONF_USERNAME],
+                    CONF_PASSWORD: self._import[CONF_PASSWORD],
+                }
+            )
         if not status.logged_in:
             return await self.async_step_login()
         assert status.user_id is not None
@@ -336,13 +372,36 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self._finish()
 
     async def _finish(self) -> ConfigFlowResult:
+        subentries = await self._imported_rooms() if self._import else []
         await self._disconnect()
         data = {CONF_URL: self._data[CONF_URL], CONF_TOKEN: self._data[CONF_TOKEN]}
         if self.source == SOURCE_REAUTH:
             return self.async_update_reload_and_abort(
                 self._get_reauth_entry(), data=data
             )
-        return self.async_create_entry(title=self._user_id, data=data)
+        return self.async_create_entry(
+            title=self._user_id, data=data, subentries=subentries
+        )
+
+    async def _imported_rooms(self) -> list[ConfigSubentryData]:
+        """The YAML rooms the account is in. Aliases and other rooms are skipped."""
+        joined = {r.room_id: r.name or r.room_id for r in await self.client.rooms()}
+        rooms: list[ConfigSubentryData] = []
+        for room_id in self._import[CONF_ROOMS]:
+            if room_id not in joined:
+                _LOGGER.warning(
+                    "Not importing room %s: the account is not in it", room_id
+                )
+                continue
+            rooms.append(
+                ConfigSubentryData(
+                    data={CONF_ROOM_ID: room_id},
+                    subentry_type=SUBENTRY_ROOM,
+                    title=joined[room_id],
+                    unique_id=room_id,
+                )
+            )
+        return rooms
 
     async def _disconnect(self) -> None:
         if self._client is not None:

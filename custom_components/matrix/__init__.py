@@ -2,8 +2,15 @@
 
 import logging
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import CONF_TOKEN, CONF_URL, Platform
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigEntryState
+from homeassistant.const import (
+    CONF_PASSWORD,
+    CONF_TOKEN,
+    CONF_URL,
+    CONF_USERNAME,
+    CONF_VERIFY_SSL,
+    Platform,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import (
@@ -24,8 +31,17 @@ from matrix_ha_client import (
     MatrixHaClient,
     Settings,
 )
+import probatio
 
-from .const import CONF_ALLOW_SERVERS, CONF_ALLOW_USERS, DOMAIN, signal_room_event
+from .const import (
+    CONF_ALLOW_SERVERS,
+    CONF_ALLOW_USERS,
+    CONF_COMMANDS,
+    CONF_HOMESERVER,
+    CONF_ROOMS,
+    DOMAIN,
+    signal_room_event,
+)
 from .encryption import async_check_encryption
 from .services import async_setup_services
 
@@ -33,14 +49,46 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.EVENT, Platform.NOTIFY]
 
-CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+# the YAML of the core Matrix integration, only read to import it
+CONFIG_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional(DOMAIN): probatio.Schema(
+            {
+                probatio.Required(CONF_HOMESERVER): cv.url,
+                probatio.Optional(CONF_VERIFY_SSL, default=True): cv.boolean,
+                probatio.Required(CONF_USERNAME): cv.string,
+                probatio.Required(CONF_PASSWORD): cv.string,
+                probatio.Optional(CONF_ROOMS, default=[]): probatio.All(
+                    cv.ensure_list, [cv.string]
+                ),
+                probatio.Optional(CONF_COMMANDS, default=[]): list,
+            }
+        )
+    },
+    extra=probatio.ALLOW_EXTRA,
+)
 
 type MatrixConfigEntry = ConfigEntry[MatrixHaClient]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the actions."""
+    """Register the actions, import the YAML config."""
     async_setup_services(hass)
+    if DOMAIN in config:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            "deprecated_yaml",
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="deprecated_yaml",
+        )
+        if not hass.config_entries.async_entries(DOMAIN):
+            hass.async_create_task(
+                hass.config_entries.flow.async_init(
+                    DOMAIN, context={"source": SOURCE_IMPORT}, data=config[DOMAIN]
+                )
+            )
     return True
 
 

@@ -74,6 +74,18 @@
         "data": {
           "saved": "I saved the recovery key"
         }
+      },
+      "import_server": {
+        "title": "Import the Matrix YAML config",
+        "description": "Found a `matrix:` config for {user} in configuration.yaml. Matrix now runs through the Matrix server. Connect to it: the login and the rooms from YAML are taken over.",
+        "data": {
+          "url": "Server URL",
+          "token": "Token"
+        },
+        "data_description": {
+          "url": "For example ws://homeassistant.local:8765/ws",
+          "token": "The token from the Matrix server settings."
+        }
       }
     },
     "error": {
@@ -159,6 +171,10 @@
     "encryption_not_ready": {
       "title": "Matrix encryption not ready for {account}",
       "description": "Home Assistant cannot fully use encryption for {account}: the account is not unlocked, this device is not verified, or the key backup is off. Open the Matrix integration options and enter the recovery key, or reset the encryption."
+    },
+    "deprecated_yaml": {
+      "title": "Matrix YAML config is no longer used",
+      "description": "Remove `matrix:` from configuration.yaml and restart. Set up Matrix in Settings > Devices & services instead; the import takes over the login and the rooms. Commands are now automations on the Messages event entity of a room. `notify: - platform: matrix` still works for now, but the notify entity of each room replaces it."
     }
   },
   "config_subentries": {
@@ -208,6 +224,9 @@
   "exceptions": {
     "send_failed": {
       "message": "Sending to the Matrix room failed."
+    },
+    "not_loaded": {
+      "message": "The Matrix integration is not running."
     }
   },
   "services": {

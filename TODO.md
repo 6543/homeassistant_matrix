@@ -25,7 +25,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 9. [x] Integration: rooms as subentries (a joined room, or a new direct chat
    with a user), notify entity (send with `notify.send_message`), event
    entity (messages, reactions), action `react`.
-10. [ ] Integration: import of the old YAML `matrix:` config.
+10. [x] Integration: import of the old YAML `matrix:` config (asks for the
+    server, logs in with the YAML login, takes over the joined rooms), repair
+    issue, legacy `notify` platform keeps working.
 11. [ ] Server and integration: images, files and voice messages.
 12. [ ] Integration: `assist_satellite` for a direct chat (voice message in,
     Assist, voice message out).

@@ -3,6 +3,9 @@
 DOMAIN = "matrix"
 
 CONF_HOMESERVER = "homeserver"
+CONF_ROOMS = "rooms"
+CONF_COMMANDS = "commands"
+CONF_DEFAULT_ROOM = "default_room"
 CONF_RECOVERY_KEY = "recovery_key"
 CONF_SAVED = "saved"
 CONF_ALLOW_USERS = "allow_users"
