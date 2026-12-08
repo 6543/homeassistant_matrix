@@ -244,6 +244,9 @@ async def test_reauth(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     assert mock_config_entry.data == {CONF_URL: URL, CONF_TOKEN: "new"}
+    # the reload after reauth must finish before the test ends
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)
 
 
 async def test_reauth_login_other_account(
