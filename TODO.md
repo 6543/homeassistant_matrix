@@ -31,8 +31,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 11. [x] Server and integration: images, files and voice messages (`media`
     event, `matrix.send_file` on the notify entity, `matrix.download_file` on
     the event entity). Needs client 0.2.0 in the registry.
-12. [ ] Integration: `assist_satellite` for a direct chat (voice message in,
-    Assist, voice message out).
+12. [x] Integration: `assist_satellite` for rooms that opt in: voice message
+    in, Assist pipeline, voice message out; text goes to the conversation
+    agent and gets a text answer; announce sends text.
 13. [ ] App: Dockerfile, `config.yaml`, discovery (`async_step_hassio`), container
     image for other install types.
 14. [ ] CI.

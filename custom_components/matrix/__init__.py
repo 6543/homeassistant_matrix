@@ -47,7 +47,7 @@ from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.EVENT, Platform.NOTIFY]
+PLATFORMS = [Platform.ASSIST_SATELLITE, Platform.EVENT, Platform.NOTIFY]
 
 # the YAML of the core Matrix integration, only read to import it
 CONFIG_SCHEMA = probatio.Schema(

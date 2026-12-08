@@ -5,6 +5,12 @@
     "@6543"
   ],
   "config_flow": true,
+  "dependencies": [
+    "assist_pipeline",
+    "assist_satellite",
+    "conversation",
+    "ffmpeg"
+  ],
   "documentation": "https://code.obermui.de/6543/homeassistant_matrix",
   "integration_type": "service",
   "iot_class": "cloud_push",

@@ -125,7 +125,11 @@
               # local test homeserver
               matrix-synapse
               curl
+              # voice messages in the integration tests
+              ffmpeg-headless
             ];
+            # pip wheels of Home Assistant dependencies link libstdc++
+            LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ];
           };
         };
     in

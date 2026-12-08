@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import CONF_TOKEN, CONF_URL
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 from matrix_ha_client import (
     AccountStatus,
     EncryptionStatus,
@@ -29,6 +31,12 @@ ROOM_ID = "!home:example.org"
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load custom_components in every test."""
+
+
+@pytest.fixture(autouse=True)
+async def setup_core(hass: HomeAssistant) -> None:
+    """Conversation, a dependency, needs the core integration."""
+    assert await async_setup_component(hass, "homeassistant", {})
 
 
 async def _forever() -> None:

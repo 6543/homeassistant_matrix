@@ -12,6 +12,7 @@ CONF_ALLOW_USERS = "allow_users"
 CONF_ALLOW_SERVERS = "allow_servers"
 CONF_ROOM_ID = "room_id"
 CONF_USER_ID = "user_id"
+CONF_ASSIST = "assist"
 
 SUBENTRY_ROOM = "room"
 

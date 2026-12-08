@@ -24,7 +24,8 @@ integration while installed.
 `nix develop` gives the tools (Rust, Python 3.14, uv, Synapse). `nix flake check`
 builds the server and runs its checks, the client tests and ruff.
 
-The integration tests run with uv:
+The integration tests run with uv, inside `nix develop` (it gives ffmpeg and
+the C++ runtime that some Home Assistant dependencies need):
 
 ```sh
 uv sync

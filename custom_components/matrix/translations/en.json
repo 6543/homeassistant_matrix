@@ -189,11 +189,13 @@
           "description": "Pick a room the account is in, or enter a Matrix ID to start a direct chat with that user.",
           "data": {
             "room_id": "Room",
-            "user_id": "Matrix ID"
+            "user_id": "Matrix ID",
+            "assist": "Answer with Assist"
           },
           "data_description": {
             "room_id": "To get more rooms here, invite the account to them.",
-            "user_id": "For example @alice:example.org"
+            "user_id": "For example @alice:example.org",
+            "assist": "Voice messages and text in this room go to Assist, which answers there. Everyone who can write in the room can then control your home."
           }
         }
       },
@@ -219,6 +221,11 @@
             }
           }
         }
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Assist"
       }
     }
   },

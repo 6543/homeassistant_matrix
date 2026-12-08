@@ -47,6 +47,7 @@ from . import MatrixConfigEntry
 from .const import (
     CONF_ALLOW_SERVERS,
     CONF_ALLOW_USERS,
+    CONF_ASSIST,
     CONF_HOMESERVER,
     CONF_RECOVERY_KEY,
     CONF_ROOM_ID,
@@ -562,12 +563,13 @@ class RoomSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             room_id = user_input.get(CONF_ROOM_ID)
             user_id = user_input.get(CONF_USER_ID)
+            assist = user_input[CONF_ASSIST]
             if bool(room_id) == bool(user_id):
                 errors["base"] = "room_or_user"
             elif room_id:
                 return self.async_create_entry(
                     title=rooms[room_id],
-                    data={CONF_ROOM_ID: room_id},
+                    data={CONF_ROOM_ID: room_id, CONF_ASSIST: assist},
                     unique_id=room_id,
                 )
             else:
@@ -577,7 +579,9 @@ class RoomSubentryFlow(ConfigSubentryFlow):
                     errors["base"] = "cannot_create_dm"
                 else:
                     return self.async_create_entry(
-                        title=user_id, data={CONF_ROOM_ID: room_id}, unique_id=room_id
+                        title=user_id,
+                        data={CONF_ROOM_ID: room_id, CONF_ASSIST: assist},
+                        unique_id=room_id,
                     )
         schema = probatio.Schema(
             {
@@ -585,6 +589,7 @@ class RoomSubentryFlow(ConfigSubentryFlow):
                     SelectSelectorConfig(options=options)
                 ),
                 probatio.Optional(CONF_USER_ID): str,
+                probatio.Required(CONF_ASSIST, default=False): bool,
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
