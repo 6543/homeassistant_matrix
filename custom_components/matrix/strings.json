@@ -160,5 +160,78 @@
       "title": "Matrix encryption not ready for {account}",
       "description": "Home Assistant cannot fully use encryption for {account}: the account is not unlocked, this device is not verified, or the key backup is off. Open the Matrix integration options and enter the recovery key, or reset the encryption."
     }
+  },
+  "config_subentries": {
+    "room": {
+      "entry_type": "Room",
+      "initiate_flow": {
+        "user": "Add room"
+      },
+      "step": {
+        "user": {
+          "title": "Add a room",
+          "description": "Pick a room the account is in, or enter a Matrix ID to start a direct chat with that user.",
+          "data": {
+            "room_id": "Room",
+            "user_id": "Matrix ID"
+          },
+          "data_description": {
+            "room_id": "To get more rooms here, invite the account to them.",
+            "user_id": "For example @alice:example.org"
+          }
+        }
+      },
+      "error": {
+        "room_or_user": "Pick a room or enter a Matrix ID, not both.",
+        "cannot_create_dm": "Could not start a direct chat with this user."
+      },
+      "abort": {
+        "not_loaded": "The integration is not running. Check the connection to the Matrix server."
+      }
+    }
+  },
+  "entity": {
+    "event": {
+      "room": {
+        "name": "Messages",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "message": "Message",
+              "reaction": "Reaction"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "send_failed": {
+      "message": "Sending to the Matrix room failed."
+    }
+  },
+  "services": {
+    "react": {
+      "name": "React",
+      "description": "Reacts to a message in a Matrix room.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Matrix account that reacts."
+        },
+        "room_id": {
+          "name": "Room ID",
+          "description": "The room of the message."
+        },
+        "event_id": {
+          "name": "Event ID",
+          "description": "The message to react to."
+        },
+        "key": {
+          "name": "Reaction",
+          "description": "The reaction, for example an emoji."
+        }
+      }
+    }
   }
 }

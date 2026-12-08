@@ -1,0 +1,22 @@
+react:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: matrix
+    room_id:
+      required: true
+      example: "!abc:example.org"
+      selector:
+        text:
+    event_id:
+      required: true
+      example: "$event"
+      selector:
+        text:
+    key:
+      required: true
+      example: "👍"
+      selector:
+        text:

@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "event": {
+      "room": {
+        "default": "mdi:message-text"
+      }
+    }
+  },
+  "services": {
+    "react": {
+      "service": "mdi:emoticon-happy-outline"
+    }
+  }
+}

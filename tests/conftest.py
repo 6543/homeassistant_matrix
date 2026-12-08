@@ -1,20 +1,29 @@
 """Fixtures for the Matrix integration tests."""
 
 import asyncio
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from unittest.mock import AsyncMock, patch
 
+from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import CONF_TOKEN, CONF_URL
-from matrix_ha_client import AccountStatus, EncryptionStatus, Settings, SetupResult
+from matrix_ha_client import (
+    AccountStatus,
+    EncryptionStatus,
+    Event,
+    Room,
+    Settings,
+    SetupResult,
+)
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.matrix.const import DOMAIN
+from custom_components.matrix.const import CONF_ROOM_ID, DOMAIN, SUBENTRY_ROOM
 
 URL = "ws://matrix-server:8765/ws"
 TOKEN = "token"
 HOMESERVER = "https://matrix.example.org"
 USER_ID = "@ha:example.org"
+ROOM_ID = "!home:example.org"
 
 
 @pytest.fixture(autouse=True)
@@ -47,6 +56,18 @@ def mock_client() -> Generator[AsyncMock]:
         client.settings.return_value = Settings()
         client.set_settings.side_effect = lambda s: s
         client.wait_closed.side_effect = _forever
+        client.rooms.return_value = [
+            Room(ROOM_ID, "Home", True, False),
+            Room("!other:example.org", "", False, False),
+        ]
+        client.create_dm.return_value = "!dm:example.org"
+        client.listeners = []
+
+        async def subscribe(listener: Callable[[Event], None]) -> Callable[[], None]:
+            client.listeners.append(listener)
+            return lambda: client.listeners.remove(listener)
+
+        client.subscribe.side_effect = subscribe
         yield client
 
 
@@ -58,4 +79,23 @@ def mock_config_entry() -> MockConfigEntry:
         title=USER_ID,
         unique_id=USER_ID,
         data={CONF_URL: URL, CONF_TOKEN: TOKEN},
+    )
+
+
+@pytest.fixture
+def room_entry() -> MockConfigEntry:
+    """A set-up Matrix account with one room."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title=USER_ID,
+        unique_id=USER_ID,
+        data={CONF_URL: URL, CONF_TOKEN: TOKEN},
+        subentries_data=[
+            ConfigSubentryData(
+                data={CONF_ROOM_ID: ROOM_ID},
+                subentry_type=SUBENTRY_ROOM,
+                title="Home",
+                unique_id=ROOM_ID,
+            )
+        ],
     )

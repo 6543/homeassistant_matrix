@@ -10,12 +10,17 @@ from homeassistant.config_entries import (
     ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlowWithReload,
+    ConfigSubentryFlow,
+    OptionsFlow,
+    SubentryFlowResult,
 )
 from homeassistant.const import CONF_PASSWORD, CONF_TOKEN, CONF_URL, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -43,8 +48,11 @@ from .const import (
     CONF_ALLOW_USERS,
     CONF_HOMESERVER,
     CONF_RECOVERY_KEY,
+    CONF_ROOM_ID,
     CONF_SAVED,
+    CONF_USER_ID,
     DOMAIN,
+    SUBENTRY_ROOM,
 )
 from .encryption import async_check_encryption
 
@@ -86,6 +94,14 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry: ConfigEntry) -> MatrixOptionsFlow:
         """Invite settings and the encryption of a set-up account."""
         return MatrixOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Rooms the account sends to and receives from."""
+        return {SUBENTRY_ROOM: RoomSubentryFlow}
 
     def __init__(self) -> None:
         self._client: MatrixHaClient | None = None
@@ -339,7 +355,7 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             self.hass.async_create_task(self._client.disconnect())
 
 
-class MatrixOptionsFlow(OptionsFlowWithReload):
+class MatrixOptionsFlow(OptionsFlow):
     """Invite settings, restore or reset the encryption."""
 
     config_entry: MatrixConfigEntry
@@ -463,3 +479,53 @@ class MatrixOptionsFlow(OptionsFlowWithReload):
             self.hass, entry.entry_id, entry.title, entry.runtime_data
         )
         return self.async_create_entry(data=dict(entry.options))
+
+
+class RoomSubentryFlow(ConfigSubentryFlow):
+    """Add a joined room, or open a direct chat with a user."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Pick a room or enter a Matrix ID."""
+        entry: MatrixConfigEntry = self._get_entry()
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        client = entry.runtime_data
+        added = {s.unique_id for s in entry.subentries.values()}
+        rooms = {r.room_id: r.name or r.room_id for r in await client.rooms()}
+        options = [
+            SelectOptionDict(value=room_id, label=name)
+            for room_id, name in rooms.items()
+            if room_id not in added
+        ]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            room_id = user_input.get(CONF_ROOM_ID)
+            user_id = user_input.get(CONF_USER_ID)
+            if bool(room_id) == bool(user_id):
+                errors["base"] = "room_or_user"
+            elif room_id:
+                return self.async_create_entry(
+                    title=rooms[room_id],
+                    data={CONF_ROOM_ID: room_id},
+                    unique_id=room_id,
+                )
+            else:
+                try:
+                    room_id = await client.create_dm(user_id)
+                except CommandError:
+                    errors["base"] = "cannot_create_dm"
+                else:
+                    return self.async_create_entry(
+                        title=user_id, data={CONF_ROOM_ID: room_id}, unique_id=room_id
+                    )
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_ROOM_ID): SelectSelector(
+                    SelectSelectorConfig(options=options)
+                ),
+                vol.Optional(CONF_USER_ID): str,
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)

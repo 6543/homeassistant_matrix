@@ -7,3 +7,12 @@ CONF_RECOVERY_KEY = "recovery_key"
 CONF_SAVED = "saved"
 CONF_ALLOW_USERS = "allow_users"
 CONF_ALLOW_SERVERS = "allow_servers"
+CONF_ROOM_ID = "room_id"
+CONF_USER_ID = "user_id"
+
+SUBENTRY_ROOM = "room"
+
+
+def signal_room_event(entry_id: str, room_id: str) -> str:
+    """Dispatcher signal for the events of one room."""
+    return f"{DOMAIN}_{entry_id}_{room_id}"

@@ -22,8 +22,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 8. [x] Integration: options flow (reset encryption, status), repairs for an
    unverified device or a missing key backup. Invite allow list in the
    options, pushed to the server on setup.
-9. [ ] Integration: rooms as subentries, notify entity, event entity, actions
-   `send_message` and `react`.
+9. [x] Integration: rooms as subentries (a joined room, or a new direct chat
+   with a user), notify entity (send with `notify.send_message`), event
+   entity (messages, reactions), action `react`.
 10. [ ] Integration: import of the old YAML `matrix:` config.
 11. [ ] Server and integration: images, files and voice messages.
 12. [ ] Integration: `assist_satellite` for a direct chat (voice message in,
