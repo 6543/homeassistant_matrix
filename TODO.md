@@ -30,7 +30,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
     issue, legacy `notify` platform keeps working.
 11. [x] Server and integration: images, files and voice messages (`media`
     event, `matrix.send_file` on the notify entity, `matrix.download_file` on
-    the event entity). Needs client 0.2.0 in the registry.
+    the event entity).
 12. [x] Integration: `assist_satellite` for rooms that opt in: voice message
     in, Assist pipeline, voice message out; text goes to the conversation
     agent and gets a text answer; announce sends text.
