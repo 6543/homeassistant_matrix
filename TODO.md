@@ -33,9 +33,10 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 14. [ ] CI.
 15. [ ] GitHub mirror and `hacs.json` for the Marketplace.
 16. [x] `flake.nix`: build, checks and dev shell.
-17. [ ] Invite mode `ask` (setting: allow list or ask): invites stay pending,
-    `invite` event for automations, a repair issue with Accept/Reject in the
-    web UI, actions to accept or reject. Needs a matrix-bot change: keep
+17. [ ] Invite mode in the integration options: either the allow list (users
+    and/or homeservers) or `ask`. With `ask` the options list new invites to
+    accept or decline. A new invite is an event automations can subscribe
+    to; accept and decline are actions. Needs a matrix-bot change: keep
     invites instead of rejecting them.
 
 ## Open decisions
@@ -44,8 +45,8 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
   working names.
 - CI host for step 14.
 - Step 17: how to change matrix-bot (patch for you, or push access).
-- Publish `matrix-ha-client` to PyPI (the manifest needs it for a real install),
-  or use a URL requirement until then.
+- `matrix-ha-client` goes to the Gitea package registry on code.obermui.de for
+  first real tests; PyPI later.
 
 ## Open findings
 
