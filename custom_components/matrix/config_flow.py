@@ -40,7 +40,7 @@ from matrix_ha_client import (
     Settings,
     SetupResult,
 )
-import voluptuous as vol
+import probatio
 
 from . import MatrixConfigEntry
 from .const import (
@@ -61,25 +61,25 @@ _LOGGER = logging.getLogger(__name__)
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 URL = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
 
-USER_SCHEMA = vol.Schema(
-    {vol.Required(CONF_URL): URL, vol.Required(CONF_TOKEN): PASSWORD}
+USER_SCHEMA = probatio.Schema(
+    {probatio.Required(CONF_URL): URL, probatio.Required(CONF_TOKEN): PASSWORD}
 )
-TOKEN_SCHEMA = vol.Schema({vol.Required(CONF_TOKEN): PASSWORD})
-LOGIN_SCHEMA = vol.Schema(
+TOKEN_SCHEMA = probatio.Schema({probatio.Required(CONF_TOKEN): PASSWORD})
+LOGIN_SCHEMA = probatio.Schema(
     {
-        vol.Required(CONF_HOMESERVER): URL,
-        vol.Required(CONF_USERNAME): str,
-        vol.Required(CONF_PASSWORD): PASSWORD,
+        probatio.Required(CONF_HOMESERVER): URL,
+        probatio.Required(CONF_USERNAME): str,
+        probatio.Required(CONF_PASSWORD): PASSWORD,
     }
 )
-OPTIONAL_PASSWORD_SCHEMA = vol.Schema({vol.Optional(CONF_PASSWORD): PASSWORD})
-RECOVERY_KEY_SCHEMA = vol.Schema({vol.Required(CONF_RECOVERY_KEY): PASSWORD})
-SAVED_SCHEMA = vol.Schema({vol.Required(CONF_SAVED, default=False): bool})
+OPTIONAL_PASSWORD_SCHEMA = probatio.Schema({probatio.Optional(CONF_PASSWORD): PASSWORD})
+RECOVERY_KEY_SCHEMA = probatio.Schema({probatio.Required(CONF_RECOVERY_KEY): PASSWORD})
+SAVED_SCHEMA = probatio.Schema({probatio.Required(CONF_SAVED, default=False): bool})
 LIST = TextSelector(TextSelectorConfig(multiple=True))
-INVITES_SCHEMA = vol.Schema(
+INVITES_SCHEMA = probatio.Schema(
     {
-        vol.Optional(CONF_ALLOW_USERS, default=[]): LIST,
-        vol.Optional(CONF_ALLOW_SERVERS, default=[]): LIST,
+        probatio.Optional(CONF_ALLOW_USERS, default=[]): LIST,
+        probatio.Optional(CONF_ALLOW_SERVERS, default=[]): LIST,
     }
 )
 
@@ -214,7 +214,7 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self._setup()
         return self.async_show_form(
             step_id="approval",
-            data_schema=vol.Schema({}),
+            data_schema=probatio.Schema({}),
             description_placeholders={"url": self._approval_url},
         )
 
@@ -520,12 +520,12 @@ class RoomSubentryFlow(ConfigSubentryFlow):
                     return self.async_create_entry(
                         title=user_id, data={CONF_ROOM_ID: room_id}, unique_id=room_id
                     )
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Optional(CONF_ROOM_ID): SelectSelector(
+                probatio.Optional(CONF_ROOM_ID): SelectSelector(
                     SelectSelectorConfig(options=options)
                 ),
-                vol.Optional(CONF_USER_ID): str,
+                probatio.Optional(CONF_USER_ID): str,
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)

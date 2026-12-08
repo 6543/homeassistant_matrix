@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, service
 from matrix_ha_client import MatrixHaClient, MatrixHaError
-import voluptuous as vol
+import probatio
 
 from .const import DOMAIN
 
@@ -26,12 +26,12 @@ class MatrixServiceArgument(StrEnum):
     KEY = "key"
 
 
-REACT_SCHEMA = vol.Schema(
+REACT_SCHEMA = probatio.Schema(
     {
-        vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
-        vol.Required(MatrixServiceArgument.ROOM_ID): cv.string,
-        vol.Required(MatrixServiceArgument.EVENT_ID): cv.string,
-        vol.Required(MatrixServiceArgument.KEY): cv.string,
+        probatio.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
+        probatio.Required(MatrixServiceArgument.ROOM_ID): cv.string,
+        probatio.Required(MatrixServiceArgument.EVENT_ID): cv.string,
+        probatio.Required(MatrixServiceArgument.KEY): cv.string,
     }
 )
 
