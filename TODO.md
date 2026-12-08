@@ -17,7 +17,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
    invite allow list (`settings.get`, `settings.set`).
 6. [x] Client: `matrix-ha-client` (connect, handshake, commands, events), tests
    against a fake server.
-7. [ ] Integration: config flow (server URL, login, encryption: show new recovery
+7. [x] Integration: config flow (server URL, login, encryption: show new recovery
    key or enter existing one), reauth.
 8. [ ] Integration: options flow (reset encryption, status), repairs for an
    unverified device or a missing key backup.
@@ -43,6 +43,8 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
   working names.
 - CI host for step 14.
 - Step 17: how to change matrix-bot (patch for you, or push access).
+- Publish `matrix-ha-client` to PyPI (the manifest needs it for a real install),
+  or use a URL requirement until then.
 
 ## Open findings
 

@@ -1,0 +1,307 @@
+"""Config flow for the Matrix integration."""
+
+from collections.abc import Mapping
+import logging
+from typing import Any
+
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.const import CONF_PASSWORD, CONF_TOKEN, CONF_URL, CONF_USERNAME
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+from matrix_ha_client import (
+    ApprovalRequired,
+    CannotConnect,
+    CommandError,
+    HomeserverUnreachable,
+    IncompatibleServer,
+    InvalidAuth,
+    InvalidRecoveryKey,
+    InvalidToken,
+    MatrixHaClient,
+    PasswordRequired,
+    SetupResult,
+)
+import voluptuous as vol
+
+from .const import CONF_HOMESERVER, CONF_RECOVERY_KEY, CONF_SAVED, DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+
+PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+URL = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
+
+USER_SCHEMA = vol.Schema(
+    {vol.Required(CONF_URL): URL, vol.Required(CONF_TOKEN): PASSWORD}
+)
+TOKEN_SCHEMA = vol.Schema({vol.Required(CONF_TOKEN): PASSWORD})
+LOGIN_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_HOMESERVER): URL,
+        vol.Required(CONF_USERNAME): str,
+        vol.Required(CONF_PASSWORD): PASSWORD,
+    }
+)
+OPTIONAL_PASSWORD_SCHEMA = vol.Schema({vol.Optional(CONF_PASSWORD): PASSWORD})
+RECOVERY_KEY_SCHEMA = vol.Schema({vol.Required(CONF_RECOVERY_KEY): PASSWORD})
+SAVED_SCHEMA = vol.Schema({vol.Required(CONF_SAVED, default=False): bool})
+
+
+class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Connect to the Matrix server, log in and set up the encryption."""
+
+    VERSION = 1
+
+    def __init__(self) -> None:
+        self._client: MatrixHaClient | None = None
+        self._data: dict[str, Any] = {}
+        self._user_id = ""
+        self._recovery_key = ""
+        self._approval_url = ""
+
+    @property
+    def client(self) -> MatrixHaClient:
+        assert self._client is not None
+        return self._client
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Server URL and token."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await self._connect(user_input[CONF_URL], user_input[CONF_TOKEN])
+            if not errors:
+                self._data = user_input
+                return await self._after_connect()
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input),
+            errors=errors,
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """The token or the Matrix session stopped working."""
+        self._data = dict(entry_data)
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Check the token, log in again if needed."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await self._connect(self._data[CONF_URL], user_input[CONF_TOKEN])
+            if not errors:
+                self._data[CONF_TOKEN] = user_input[CONF_TOKEN]
+                return await self._after_connect()
+        return self.async_show_form(
+            step_id="reauth_confirm", data_schema=TOKEN_SCHEMA, errors=errors
+        )
+
+    async def async_step_login(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Log in to the Matrix account."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                status = await self.client.login(
+                    user_input[CONF_HOMESERVER],
+                    user_input[CONF_USERNAME],
+                    user_input[CONF_PASSWORD],
+                )
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except HomeserverUnreachable:
+                errors["base"] = "homeserver_unreachable"
+            except CommandError as err:
+                if err.code == "invalid_args":
+                    errors["base"] = "invalid_login_input"
+                else:
+                    _LOGGER.exception("Unexpected error")
+                    errors["base"] = "unknown"
+            else:
+                assert status.user_id is not None
+                return await self._logged_in(status.user_id)
+        suggested = {k: v for k, v in (user_input or {}).items() if k != CONF_PASSWORD}
+        return self.async_show_form(
+            step_id="login",
+            data_schema=self.add_suggested_values_to_schema(LOGIN_SCHEMA, suggested),
+            errors=errors,
+        )
+
+    async def async_step_encryption(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Make the encryption usable."""
+        if (await self.client.encryption_status()).identity == "ready":
+            return await self._finish()
+        return await self._setup()
+
+    async def async_step_password(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The homeserver wants the password to create the encryption identity."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                return await self._setup(password=user_input.get(CONF_PASSWORD))
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+        return self.async_show_form(
+            step_id="password", data_schema=OPTIONAL_PASSWORD_SCHEMA, errors=errors
+        )
+
+    async def async_step_approval(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The homeserver wants approval in a browser."""
+        if user_input is not None:
+            return await self._setup()
+        return self.async_show_form(
+            step_id="approval",
+            data_schema=vol.Schema({}),
+            description_placeholders={"url": self._approval_url},
+        )
+
+    async def async_step_unverified(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The account has an encryption identity this device cannot unlock."""
+        return self.async_show_menu(
+            step_id="unverified", menu_options=["restore", "reset"]
+        )
+
+    async def async_step_restore(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Unlock the encryption with the recovery key."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                await self.client.encryption_setup(
+                    recovery_key=user_input[CONF_RECOVERY_KEY]
+                )
+            except InvalidRecoveryKey:
+                errors["base"] = "invalid_recovery_key"
+            else:
+                return await self._finish()
+        return self.async_show_form(
+            step_id="restore", data_schema=RECOVERY_KEY_SCHEMA, errors=errors
+        )
+
+    async def async_step_reset(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Replace the encryption identity."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                key = await self.client.encryption_reset(user_input.get(CONF_PASSWORD))
+            except PasswordRequired:
+                errors["base"] = "password_required"
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except ApprovalRequired as err:
+                self._approval_url = err.url
+                errors["base"] = "approval_required"
+            else:
+                self._recovery_key = key
+                return await self.async_step_recovery_key()
+        return self.async_show_form(
+            step_id="reset",
+            data_schema=OPTIONAL_PASSWORD_SCHEMA,
+            errors=errors,
+            description_placeholders={"url": self._approval_url},
+        )
+
+    async def async_step_recovery_key(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the new recovery key once."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input[CONF_SAVED]:
+                return await self._finish()
+            errors["base"] = "confirm_saved"
+        return self.async_show_form(
+            step_id="recovery_key",
+            data_schema=SAVED_SCHEMA,
+            errors=errors,
+            description_placeholders={"recovery_key": self._recovery_key},
+        )
+
+    async def _connect(self, url: str, token: str) -> dict[str, str]:
+        await self._disconnect()
+        client = MatrixHaClient(url, token, async_get_clientsession(self.hass))
+        try:
+            await client.connect()
+        except InvalidToken:
+            return {"base": "invalid_token"}
+        except IncompatibleServer:
+            return {"base": "incompatible_server"}
+        except CannotConnect:
+            return {"base": "cannot_connect"}
+        except Exception:
+            _LOGGER.exception("Unexpected error")
+            return {"base": "unknown"}
+        self._client = client
+        return {}
+
+    async def _after_connect(self) -> ConfigFlowResult:
+        status = await self.client.account_status()
+        if not status.logged_in:
+            return await self.async_step_login()
+        assert status.user_id is not None
+        return await self._logged_in(status.user_id)
+
+    async def _logged_in(self, user_id: str) -> ConfigFlowResult:
+        self._user_id = user_id
+        await self.async_set_unique_id(user_id)
+        if self.source == SOURCE_REAUTH:
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+        else:
+            self._abort_if_unique_id_configured()
+        return await self.async_step_encryption()
+
+    async def _setup(self, password: str | None = None) -> ConfigFlowResult:
+        """Run the encryption setup and go to the step its result needs."""
+        try:
+            result: SetupResult = await self.client.encryption_setup(password=password)
+        except PasswordRequired:
+            return await self.async_step_password()
+        except ApprovalRequired as err:
+            self._approval_url = err.url
+            return await self.async_step_approval()
+        if result.outcome == "created":
+            assert result.recovery_key is not None
+            self._recovery_key = result.recovery_key
+            return await self.async_step_recovery_key()
+        if result.outcome == "unverified":
+            return await self.async_step_unverified()
+        return await self._finish()
+
+    async def _finish(self) -> ConfigFlowResult:
+        await self._disconnect()
+        data = {CONF_URL: self._data[CONF_URL], CONF_TOKEN: self._data[CONF_TOKEN]}
+        if self.source == SOURCE_REAUTH:
+            return self.async_update_reload_and_abort(
+                self._get_reauth_entry(), data=data
+            )
+        return self.async_create_entry(title=self._user_id, data=data)
+
+    async def _disconnect(self) -> None:
+        if self._client is not None:
+            await self._client.disconnect()
+            self._client = None
+
+    def async_remove(self) -> None:
+        """Close the connection of an abandoned flow."""
+        if self._client is not None:
+            self.hass.async_create_task(self._client.disconnect())

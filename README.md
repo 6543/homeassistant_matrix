@@ -19,6 +19,20 @@ Status: early work, not usable yet. See [TODO.md](TODO.md).
 The integration uses the domain `matrix`, so it replaces the built-in Matrix
 integration while installed.
 
+## Development
+
+`nix develop` gives the tools (Rust, Python 3.14, uv, Synapse). `nix flake check`
+builds the server and runs its checks, the client tests and ruff.
+
+The integration tests run with uv:
+
+```sh
+uv sync
+uv run pytest
+```
+
+See [server/README.md](server/README.md) for the tests against a homeserver.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

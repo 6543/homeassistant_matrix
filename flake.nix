@@ -108,8 +108,8 @@
                 }
                 ''
                   cd ${./.}
-                  ruff check --no-cache client custom_components
-                  ruff format --no-cache --check client custom_components
+                  ruff check --no-cache client custom_components tests
+                  ruff format --no-cache --check client custom_components tests
                   touch $out
                 '';
           };

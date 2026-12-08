@@ -1,0 +1,98 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Matrix server",
+        "description": "Connect to the Matrix server that holds the Matrix account for Home Assistant.",
+        "data": {
+          "url": "Server URL",
+          "token": "Token"
+        },
+        "data_description": {
+          "url": "For example ws://homeassistant.local:8765/ws",
+          "token": "The token from the Matrix server settings."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Matrix server",
+        "description": "The Matrix server did not accept the token. Enter the current one.",
+        "data": {
+          "token": "Token"
+        }
+      },
+      "login": {
+        "title": "Log in to Matrix",
+        "description": "Log in with the Matrix account Home Assistant should use. Use its own account, not your personal one.",
+        "data": {
+          "homeserver": "Homeserver URL",
+          "username": "Matrix ID",
+          "password": "Password"
+        },
+        "data_description": {
+          "homeserver": "For example https://matrix.example.org",
+          "username": "For example @homeassistant:example.org"
+        }
+      },
+      "password": {
+        "title": "Password needed",
+        "description": "The homeserver wants the account password to set up encryption.",
+        "data": {
+          "password": "Password"
+        }
+      },
+      "approval": {
+        "title": "Approval needed",
+        "description": "Approve the encryption setup at {url}, then select Submit."
+      },
+      "unverified": {
+        "title": "Encryption",
+        "description": "This account already uses encryption. Unlock it with its recovery key, or reset it.",
+        "menu_options": {
+          "restore": "Enter the recovery key",
+          "reset": "Reset the encryption"
+        }
+      },
+      "restore": {
+        "title": "Recovery key",
+        "data": {
+          "recovery_key": "Recovery key"
+        }
+      },
+      "reset": {
+        "title": "Reset the encryption",
+        "description": "This makes a new recovery key. Old encrypted messages can no longer be read, and other people see that the account changed. If the homeserver asks for approval, open {url}.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "Needed when the homeserver asks for it."
+        }
+      },
+      "recovery_key": {
+        "title": "Save your recovery key",
+        "description": "Store this key somewhere safe, for example in a password manager. You need it to restore the encryption. Home Assistant shows it only now.\n\n`{recovery_key}`",
+        "data": {
+          "saved": "I saved the recovery key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the Matrix server.",
+      "invalid_token": "The Matrix server did not accept the token.",
+      "incompatible_server": "This version of the Matrix server does not work with this integration. Update both.",
+      "invalid_auth": "Wrong Matrix ID or password.",
+      "homeserver_unreachable": "The Matrix server cannot reach the homeserver.",
+      "invalid_login_input": "Check the homeserver URL and the Matrix ID.",
+      "invalid_recovery_key": "This recovery key does not work for this account.",
+      "password_required": "The homeserver wants the account password.",
+      "approval_required": "The homeserver wants approval. Open the link in the description, then try again.",
+      "confirm_saved": "Confirm that you saved the recovery key.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This Matrix account is already set up.",
+      "reauth_successful": "Done.",
+      "wrong_account": "This is a different Matrix account than before."
+    }
+  }
+}
