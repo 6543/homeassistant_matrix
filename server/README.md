@@ -13,6 +13,21 @@ the protocol in [../docs/protocol.md](../docs/protocol.md).
 | `MATRIX_HA_DATA_DIR` | `/data` | Data folder: Matrix session, encryption store, recovery key. |
 | `RUST_LOG` | `info` | Log level. |
 
+## Container
+
+For Home Assistant installs without the Supervisor (Container, Core):
+
+```sh
+docker build -t matrix-ha-server server
+docker run -d --name matrix-ha-server -p 8765:8765 \
+  -e MATRIX_HA_TOKEN=change-me -v matrix-ha-data:/data matrix-ha-server
+```
+
+Then add the Matrix integration in Home Assistant with the URL
+`ws://<host>:8765/ws` and the token. Keep port 8765 off the internet.
+
+On NixOS, `nix build .#server` gives the binary.
+
 ## Tests
 
 `cargo test` runs the unit tests. The tests against a homeserver need the dev

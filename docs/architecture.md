@@ -10,6 +10,11 @@ The same shape as the Z-Wave JS and Matter integrations: Home Assistant only
 runs a thin Python client. The server runs as a Home Assistant app, or as a
 container next to Home Assistant on other install types.
 
+On Home Assistant OS the app makes a token on its first start and announces
+the server through the Supervisor discovery (service `matrix`). The
+integration then offers to set up that server, so the user never types the URL
+or the token.
+
 ## Why a separate server
 
 - The Matrix session, device keys, cross-signing keys and key backup stay in

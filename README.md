@@ -19,6 +19,18 @@ Status: early work, not usable yet. See [TODO.md](TODO.md).
 The integration uses the domain `matrix`, so it replaces the built-in Matrix
 integration while installed.
 
+## Install
+
+1. Run the server:
+   - Home Assistant OS: add this repository to the app store
+     (`https://code.obermui.de/6543/homeassistant_matrix`) and install the
+     Matrix app. Home Assistant then finds the server on its own.
+   - Other installs: run the container, see
+     [server/README.md](server/README.md#container).
+2. Copy `custom_components/matrix` into the `custom_components` folder of
+   your Home Assistant config and restart.
+3. Add the Matrix integration under Settings > Devices & services.
+
 ## Development
 
 `nix develop` gives the tools (Rust, Python 3.14, uv, Synapse). `nix flake check`

@@ -34,8 +34,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 12. [x] Integration: `assist_satellite` for rooms that opt in: voice message
     in, Assist pipeline, voice message out; text goes to the conversation
     agent and gets a text answer; announce sends text.
-13. [ ] App: Dockerfile, `config.yaml`, discovery (`async_step_hassio`), container
-    image for other install types.
+13. [x] App: Dockerfile, `config.yaml`, discovery (`async_step_hassio`), container
+    image for other install types. The app compiles the server on install
+    until a prebuilt image is published (needs a registry, see step 14).
 14. [ ] CI.
 15. [ ] GitHub mirror and `hacs.json` for the Marketplace.
 16. [x] `flake.nix`: build, checks and dev shell.
@@ -49,12 +50,16 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 
 - Package names: `matrix-ha-server` (Rust) and `matrix-ha-client` (Python) are
   working names.
-- CI host for step 14.
+- CI host for step 14, and a container registry for prebuilt app images.
 - Step 17: how to change matrix-bot (patch for you, or push access).
 - `matrix-ha-client` goes to the Gitea package registry on code.obermui.de for
   first real tests; PyPI later.
 
 ## Open findings
+
+- The app is not tested on a real Home Assistant OS yet. Tested: `run.sh`
+  against a fake Supervisor, the Supervisor and core code that handle a
+  discovery with a custom service name, and the integration flow.
 
 - Seen once in a manual test: after `settings.set` reconnected the session, the
   old session was still in use 10 s later (warning "the old Matrix session is

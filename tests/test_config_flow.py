@@ -2,10 +2,11 @@
 
 from unittest.mock import AsyncMock
 
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_HASSIO, SOURCE_USER
 from homeassistant.const import CONF_PASSWORD, CONF_TOKEN, CONF_URL, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from matrix_ha_client import (
     AccountStatus,
     ApprovalRequired,
@@ -36,6 +37,21 @@ USER_INPUT = {CONF_URL: URL, CONF_TOKEN: TOKEN}
 LOGIN_INPUT = {CONF_HOMESERVER: HOMESERVER, CONF_USERNAME: USER_ID, CONF_PASSWORD: "pw"}
 ENTRY_DATA = {CONF_URL: URL, CONF_TOKEN: TOKEN}
 NOT_READY = EncryptionStatus("missing", False, "disabled", False)
+
+
+def discovery(token: str = TOKEN) -> HassioServiceInfo:
+    return HassioServiceInfo(
+        config={"host": "matrix-server", "port": 8765, CONF_TOKEN: token},
+        name="Matrix",
+        slug="matrix",
+        uuid="1234",
+    )
+
+
+async def discover(hass: HomeAssistant, token: str = TOKEN) -> dict:
+    return await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_HASSIO}, data=discovery(token)
+    )
 
 
 async def start(hass: HomeAssistant) -> dict:
@@ -265,3 +281,40 @@ async def test_reauth_login_other_account(
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_account"
+
+
+async def test_hassio_discovery(hass: HomeAssistant, mock_client: AsyncMock) -> None:
+    result = await discover(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "hassio_confirm"
+
+    mock_client.connect.side_effect = CannotConnect
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    mock_client.connect.side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert_created(result)
+
+
+@pytest.mark.usefixtures("mock_client")
+async def test_hassio_discovery_new_token(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    mock_config_entry.add_to_hass(hass)
+    result = await discover(hass, "new token")
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured_server"
+    assert mock_config_entry.data[CONF_TOKEN] == "new token"
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+@pytest.mark.usefixtures("mock_client")
+async def test_hassio_discovery_other_server(hass: HomeAssistant) -> None:
+    MockConfigEntry(
+        domain=DOMAIN, data={**ENTRY_DATA, CONF_URL: "ws://elsewhere:8765/ws"}
+    ).add_to_hass(hass)
+    result = await discover(hass)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"

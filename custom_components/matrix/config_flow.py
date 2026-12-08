@@ -26,6 +26,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from matrix_ha_client import (
     ApprovalRequired,
     CannotConnect,
@@ -158,6 +159,36 @@ class MatrixConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
             description_placeholders={"user": self._import[CONF_USERNAME]},
         )
+
+    async def async_step_hassio(
+        self, discovery_info: HassioServiceInfo
+    ) -> ConfigFlowResult:
+        """The Matrix server app announced itself."""
+        url = f"ws://{discovery_info.config['host']}:{discovery_info.config['port']}/ws"
+        token = discovery_info.config[CONF_TOKEN]
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.data[CONF_URL] == url:
+                # the app may have a new token after a reinstall
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={CONF_TOKEN: token},
+                    reason="already_configured_server",
+                    reload_even_if_entry_is_unchanged=False,
+                )
+        await self._async_handle_discovery_without_unique_id()
+        self._data = {CONF_URL: url, CONF_TOKEN: token}
+        return await self.async_step_hassio_confirm()
+
+    async def async_step_hassio_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask before connecting to the app."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await self._connect(self._data[CONF_URL], self._data[CONF_TOKEN])
+            if not errors:
+                return await self._after_connect()
+        return self.async_show_form(step_id="hassio_confirm", errors=errors)
 
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]

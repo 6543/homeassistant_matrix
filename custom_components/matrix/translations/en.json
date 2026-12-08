@@ -86,6 +86,10 @@
           "url": "For example ws://homeassistant.local:8765/ws",
           "token": "The token from the Matrix server settings."
         }
+      },
+      "hassio_confirm": {
+        "title": "Matrix server found",
+        "description": "The Matrix server app is running. Connect to it and log in to the Matrix account Home Assistant should use?"
       }
     },
     "error": {
@@ -104,7 +108,8 @@
     "abort": {
       "already_configured": "This Matrix account is already set up.",
       "reauth_successful": "Done.",
-      "wrong_account": "This is a different Matrix account than before."
+      "wrong_account": "This is a different Matrix account than before.",
+      "already_configured_server": "This Matrix server is already set up."
     }
   },
   "options": {
