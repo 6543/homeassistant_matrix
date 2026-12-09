@@ -1,0 +1,29 @@
+when:
+  - event: pull_request
+    path: &paths ['client/**', 'custom_components/**', 'tests/**', 'pyproject.toml', 'uv.lock', '.woodpecker/python.yaml']
+  - event: push
+    branch: ${CI_REPO_DEFAULT_BRANCH}
+    path: *paths
+  - event: manual
+
+steps:
+  - name: lint
+    image: ghcr.io/astral-sh/uv:python3.14-trixie
+    commands:
+      - uv run --locked --project client ruff check client custom_components tests
+      - uv run --locked --project client ruff format --check client custom_components tests
+    depends_on: []
+
+  - name: client
+    image: ghcr.io/astral-sh/uv:python3.14-trixie
+    directory: client
+    commands:
+      - uv run --locked mypy src
+      - uv run --locked pytest
+    depends_on: []
+
+  - name: integration
+    image: ghcr.io/astral-sh/uv:python3.14-trixie
+    commands:
+      - uv run --locked pytest
+    depends_on: []

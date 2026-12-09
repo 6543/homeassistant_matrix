@@ -37,7 +37,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 13. [x] App: Dockerfile, `config.yaml`, discovery (`async_step_hassio`), container
     image for other install types. The app compiles the server on install
     until a prebuilt image is published (needs a registry, see step 14).
-14. [ ] CI.
+14. [x] CI on Woodpecker: server (fmt, clippy, tests) and Python (ruff, mypy,
+    client and integration tests). Release builds (app images, client
+    package) need a registry and secrets first.
 15. [ ] GitHub mirror and `hacs.json` for the Marketplace.
 16. [x] `flake.nix`: build, checks and dev shell.
 17. [ ] Invite mode in the integration options: either the allow list (users
@@ -50,7 +52,7 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 
 - Package names: `matrix-ha-server` (Rust) and `matrix-ha-client` (Python) are
   working names.
-- CI host for step 14, and a container registry for prebuilt app images.
+- Container registry for prebuilt app images, and where releases build.
 - Step 17: how to change matrix-bot (patch for you, or push access).
 - `matrix-ha-client` goes to the Gitea package registry on code.obermui.de for
   first real tests; PyPI later.

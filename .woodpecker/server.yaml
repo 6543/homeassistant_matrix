@@ -1,0 +1,18 @@
+when:
+  - event: pull_request
+    path: &paths ['server/**', '.woodpecker/server.yaml']
+  - event: push
+    branch: ${CI_REPO_DEFAULT_BRANCH}
+    path: *paths
+  - event: manual
+
+steps:
+  - name: test
+    image: rust:1
+    directory: server
+    commands:
+      - apt-get update -qq && apt-get install -qq -y --no-install-recommends cmake
+      - rustup component add clippy rustfmt
+      - cargo fmt --check
+      - cargo clippy --locked --all-targets -- --deny warnings
+      - cargo test --locked
