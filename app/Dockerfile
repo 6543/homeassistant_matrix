@@ -3,8 +3,9 @@
 FROM rust:1-alpine AS build
 RUN apk add --no-cache build-base cmake perl git
 ARG REPO=https://code.obermui.de/6543/homeassistant_matrix.git
-ARG REF=main
-RUN git clone --depth 1 --branch "$REF" "$REPO" /src
+# the Supervisor passes the version from config.yaml; each release has a tag
+ARG BUILD_VERSION
+RUN git clone --depth 1 --branch "v${BUILD_VERSION}" "$REPO" /src
 WORKDIR /src/server
 RUN cargo build --release --locked
 
