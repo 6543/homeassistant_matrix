@@ -40,7 +40,9 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 14. [x] CI on Woodpecker: server (fmt, clippy, tests) and Python (ruff, mypy,
     client and integration tests). Release builds (app images, client
     package) need a registry and secrets first.
-15. [ ] GitHub mirror and `hacs.json` for the Marketplace.
+15. [x] GitHub mirror and `hacs.json` for the Marketplace. Custom repository
+    only: the Marketplace default list does not take integrations that
+    replace a core integration.
 16. [x] `flake.nix`: build, checks and dev shell.
 17. [ ] Invite mode in the integration options: either the allow list (users
     and/or homeservers) or `ask`. With `ask` the options list new invites to

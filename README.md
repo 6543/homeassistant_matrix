@@ -27,8 +27,11 @@ integration while installed.
      Matrix app. Home Assistant then finds the server on its own.
    - Other installs: run the container, see
      [server/README.md](server/README.md#container).
-2. Copy `custom_components/matrix` into the `custom_components` folder of
-   your Home Assistant config and restart.
+2. Install the integration: in the Marketplace, add
+   `https://github.com/6543/homeassistant_matrix` as a custom repository
+   (type Integration) and install Matrix. Or copy `custom_components/matrix`
+   into the `custom_components` folder of your Home Assistant config. Restart
+   Home Assistant.
 3. Add the Matrix integration under Settings > Devices & services.
 
 ## Development
