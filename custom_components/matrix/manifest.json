@@ -16,7 +16,7 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://code.obermui.de/6543/homeassistant_matrix/issues",
   "requirements": [
-    "matrix-ha-client @ https://code.obermui.de/api/packages/6543/pypi/files/matrix-ha-client/0.3.0/matrix_ha_client-0.3.0-py3-none-any.whl"
+    "matrix-ha-client @ https://code.obermui.de/api/packages/6543/pypi/files/matrix-ha-client/0.3.0/matrix_ha_client-0.3.0-py3-none-any.whl#sha256=b61427eff6fb9e233257cb69143d6e373853eb245c016d26c1072b915e4a898a"
   ],
   "version": "0.1.0"
 }
