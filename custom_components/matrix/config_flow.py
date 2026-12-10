@@ -15,7 +15,13 @@ from homeassistant.config_entries import (
     OptionsFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_PASSWORD, CONF_TOKEN, CONF_URL, CONF_USERNAME
+from homeassistant.const import (
+    CONF_ACTION,
+    CONF_PASSWORD,
+    CONF_TOKEN,
+    CONF_URL,
+    CONF_USERNAME,
+)
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -48,6 +54,7 @@ from . import MatrixConfigEntry
 from .const import (
     CONF_ALLOW_SERVERS,
     CONF_ALLOW_USERS,
+    CONF_ASK,
     CONF_ASSIST,
     CONF_HOMESERVER,
     CONF_RECOVERY_KEY,
@@ -84,6 +91,7 @@ INVITES_SCHEMA = probatio.Schema(
     {
         probatio.Optional(CONF_ALLOW_USERS, default=[]): LIST,
         probatio.Optional(CONF_ALLOW_SERVERS, default=[]): LIST,
+        probatio.Optional(CONF_ASK, default=False): bool,
     }
 )
 
@@ -461,10 +469,14 @@ class MatrixOptionsFlow(OptionsFlow):
         """Show the encryption status and what can be changed."""
         if self.config_entry.state is not ConfigEntryState.LOADED:
             return self.async_abort(reason="not_loaded")
-        status = await self.config_entry.runtime_data.encryption_status()
+        client = self.config_entry.runtime_data
+        status = await client.encryption_status()
+        menu = ["invites", "restore", "reset"]
+        if await client.invites():
+            menu.insert(0, "pending")
         return self.async_show_menu(
             step_id="init",
-            menu_options=["invites", "restore", "reset"],
+            menu_options=menu,
             description_placeholders={
                 "identity": status.identity,
                 "device_verified": "yes" if status.device_verified else "no",
@@ -480,7 +492,9 @@ class MatrixOptionsFlow(OptionsFlow):
         if user_input is not None:
             settings = Settings(
                 InviteSettings(
-                    user_input[CONF_ALLOW_USERS], user_input[CONF_ALLOW_SERVERS]
+                    user_input[CONF_ALLOW_USERS],
+                    user_input[CONF_ALLOW_SERVERS],
+                    user_input[CONF_ASK],
                 )
             )
             try:
@@ -501,6 +515,52 @@ class MatrixOptionsFlow(OptionsFlow):
                 INVITES_SCHEMA, user_input or self.config_entry.options
             ),
             errors=errors,
+        )
+
+    async def async_step_pending(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Accept or reject an open invite."""
+        client = self.config_entry.runtime_data
+        if user_input is not None:
+            room_id = user_input[CONF_ROOM_ID]
+            accept = user_input[CONF_ACTION] == "accept"
+            try:
+                if accept:
+                    await client.accept_invite(room_id)
+                else:
+                    await client.reject_invite(room_id)
+            except CommandError as err:
+                if err.code != "invalid_args":
+                    raise
+                return self.async_abort(reason="invite_gone")
+            return self.async_abort(
+                reason="invite_accepted" if accept else "invite_rejected"
+            )
+        invites = await client.invites()
+        if not invites:
+            return self.async_abort(reason="invite_gone")
+        options = [
+            SelectOptionDict(
+                value=i.room_id,
+                label=f"{i.inviter or '?'}: {i.name or i.room_id}",
+            )
+            for i in invites
+        ]
+        return self.async_show_form(
+            step_id="pending",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(CONF_ROOM_ID): SelectSelector(
+                        SelectSelectorConfig(options=options)
+                    ),
+                    probatio.Required(CONF_ACTION): SelectSelector(
+                        SelectSelectorConfig(
+                            options=["accept", "reject"], translation_key=CONF_ACTION
+                        )
+                    ),
+                }
+            ),
         )
 
     async def async_step_restore(

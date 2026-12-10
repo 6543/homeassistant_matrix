@@ -18,6 +18,8 @@ class MatrixService(StrEnum):
     """Action names."""
 
     REACT = "react"
+    ACCEPT_INVITE = "accept_invite"
+    REJECT_INVITE = "reject_invite"
     SEND_FILE = "send_file"
     DOWNLOAD_FILE = "download_file"
 
@@ -44,6 +46,14 @@ REACT_SCHEMA = probatio.Schema(
 )
 
 
+INVITE_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
+        probatio.Required(MatrixServiceArgument.ROOM_ID): cv.string,
+    }
+)
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions."""
@@ -65,6 +75,27 @@ def async_setup_services(hass: HomeAssistant) -> None:
             ) from err
 
     hass.services.async_register(DOMAIN, MatrixService.REACT, react, REACT_SCHEMA)
+
+    async def invite(call: ServiceCall) -> None:
+        entry = service.async_get_config_entry(
+            hass, DOMAIN, call.data[ATTR_CONFIG_ENTRY_ID]
+        )
+        client: MatrixHaClient = entry.runtime_data
+        room_id = call.data[MatrixServiceArgument.ROOM_ID]
+        try:
+            if call.service == MatrixService.ACCEPT_INVITE:
+                await client.accept_invite(room_id)
+            else:
+                await client.reject_invite(room_id)
+        except MatrixHaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invite_failed",
+                translation_placeholders={"room_id": room_id},
+            ) from err
+
+    for name in (MatrixService.ACCEPT_INVITE, MatrixService.REJECT_INVITE):
+        hass.services.async_register(DOMAIN, name, invite, INVITE_SCHEMA)
 
     # these read and write files on the Home Assistant host
     service.async_register_platform_entity_service(

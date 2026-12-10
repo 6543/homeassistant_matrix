@@ -16,10 +16,12 @@ from matrix_ha_client import (
     IncompatibleServer,
     InvalidAuth,
     InvalidToken,
+    InviteEvent,
     MatrixHaClient,
     MediaEvent,
     MediaFile,
     MessageEvent,
+    PendingInvite,
     ReactionEvent,
     Settings,
 )
@@ -34,7 +36,7 @@ class FakeServer:
     """Speaks the protocol with canned answers."""
 
     url: str = ""
-    schema: tuple[int, int] = (1, 1)
+    schema: tuple[int, int] = (1, 2)
     handlers: dict[str, Handler] = field(default_factory=dict)
     received: list[dict[str, Any]] = field(default_factory=list)
     sockets: list[web.WebSocketResponse] = field(default_factory=list)
@@ -117,7 +119,7 @@ async def client(
 async def test_connect(server: FakeServer, session: aiohttp.ClientSession) -> None:
     c = MatrixHaClient(server.url, TOKEN, session)
     info = await c.connect()
-    assert info.schema_version == 1
+    assert info.schema_version == 2
     assert c.connected
     await c.disconnect()
     assert not c.connected
@@ -133,7 +135,7 @@ async def test_unreachable(session: aiohttp.ClientSession) -> None:
         await MatrixHaClient("ws://127.0.0.1:1/ws", TOKEN, session).connect()
 
 
-@pytest.mark.parametrize("schema", [(2, 3), (0, 0)])
+@pytest.mark.parametrize("schema", [(3, 4), (0, 1)])
 async def test_incompatible_server(
     server: FakeServer, session: aiohttp.ClientSession, schema: tuple[int, int]
 ) -> None:
@@ -169,8 +171,34 @@ async def test_results(server: FakeServer, client: MatrixHaClient) -> None:
     assert server.received[-1]["args"] == {}
     rooms = await client.rooms()
     assert [r.name for r in rooms] == ["Home"]
-    settings = Settings.from_dict({"invite": {"allow_users": ["@a:x"]}})
+    settings = Settings.from_dict({"invite": {"allow_users": ["@a:x"], "ask": True}})
+    assert settings.invite.ask
     assert await client.set_settings(settings) == settings
+
+
+async def test_invites(server: FakeServer, client: MatrixHaClient) -> None:
+    pending = {"room_id": "!r:x", "inviter": "@a:x", "direct": True, "name": None}
+    server.handlers["invites.list"] = lambda _: {"invites": [pending]}
+    server.handlers["invites.accept"] = lambda _: {}
+    server.handlers["invites.reject"] = lambda _: {}
+    server.handlers["subscribe"] = lambda _: {}
+
+    assert await client.invites() == [PendingInvite("!r:x", "@a:x", True, None)]
+    await client.accept_invite("!r:x")
+    assert server.received[-1] == {
+        "id": server.received[-1]["id"],
+        "command": "invites.accept",
+        "args": {"room_id": "!r:x"},
+    }
+    await client.reject_invite("!r:x")
+    assert server.received[-1]["command"] == "invites.reject"
+
+    got: list[object] = []
+    await client.subscribe(got.append)
+    event = {"room_id": "!r:x", "inviter": "@a:x", "direct": True}
+    await server.event("invite", event | {"outcome": "joined"})
+    await client.invites()
+    assert got == [InviteEvent("!r:x", "@a:x", True, "joined")]
 
 
 @pytest.mark.parametrize(

@@ -22,13 +22,14 @@ from .models import (
     EncryptionStatus,
     Event,
     MediaFile,
+    PendingInvite,
     Room,
     ServerInfo,
     Settings,
     SetupResult,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # the server takes messages up to this size, files travel base64 encoded
 MAX_MESSAGE = 64 << 20
@@ -224,6 +225,18 @@ class MatrixHaClient:
         return MediaFile(
             result["name"], result.get("mimetype"), base64.b64decode(result["data"])
         )
+
+    async def invites(self) -> list[PendingInvite]:
+        """Open invites, kept because `InviteSettings.ask` is on."""
+        result = await self.command("invites.list")
+        return [PendingInvite.from_dict(i) for i in result["invites"]]
+
+    async def accept_invite(self, room_id: str) -> None:
+        """Join in the background; the outcome comes as an `InviteEvent`."""
+        await self.command("invites.accept", {"room_id": room_id})
+
+    async def reject_invite(self, room_id: str) -> None:
+        await self.command("invites.reject", {"room_id": room_id})
 
     async def settings(self) -> Settings:
         return Settings.from_dict(await self.command("settings.get"))

@@ -118,6 +118,7 @@
         "title": "Matrix",
         "description": "Encryption: {identity}. This device verified: {device_verified}. Key backup: {backup}.",
         "menu_options": {
+          "pending": "Open invites",
           "invites": "Who may invite the account",
           "restore": "Enter the recovery key",
           "reset": "Reset the encryption"
@@ -125,14 +126,16 @@
       },
       "invites": {
         "title": "Invites",
-        "description": "Home Assistant joins rooms when one of these users or servers invites it. Other invites are rejected. Leave both empty to reject all invites.",
+        "description": "Home Assistant joins rooms when one of these users or servers invites it. Leave both empty to allow nobody.",
         "data": {
           "allow_users": "Users",
-          "allow_servers": "Servers"
+          "allow_servers": "Servers",
+          "ask": "Ask me about other invites"
         },
         "data_description": {
           "allow_users": "Matrix IDs, for example @alice:example.org",
-          "allow_servers": "Server names, for example example.org"
+          "allow_servers": "Server names, for example example.org",
+          "ask": "Off: other invites are rejected. On: they wait under Open invites and fire the Invites event, so an automation can accept or reject them."
         }
       },
       "restore": {
@@ -157,6 +160,13 @@
         "data": {
           "saved": "I saved the recovery key"
         }
+      },
+      "pending": {
+        "title": "Open invites",
+        "data": {
+          "room_id": "Invite",
+          "action": "Action"
+        }
       }
     },
     "error": {
@@ -169,7 +179,10 @@
       "unknown": "Unexpected error."
     },
     "abort": {
-      "not_loaded": "The integration is not running. Check the connection to the Matrix server."
+      "not_loaded": "The integration is not running. Check the connection to the Matrix server.",
+      "invite_accepted": "Home Assistant joins the room.",
+      "invite_rejected": "The invite was rejected.",
+      "invite_gone": "This invite is no longer open."
     }
   },
   "issues": {
@@ -226,6 +239,20 @@
             }
           }
         }
+      },
+      "invite": {
+        "name": "Invites",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "pending": "Waiting for an answer",
+              "joined": "Joined",
+              "rejected": "Rejected",
+              "too_large": "Room too large",
+              "join_failed": "Join failed"
+            }
+          }
+        }
       }
     },
     "assist_satellite": {
@@ -246,6 +273,9 @@
     },
     "download_failed": {
       "message": "Downloading the file from Matrix failed."
+    },
+    "invite_failed": {
+      "message": "The invite to {room_id} could not be answered. It may no longer be open."
     }
   },
   "services": {
@@ -301,6 +331,42 @@
           "name": "Folder",
           "description": "Where to save the file. It must be an allowed folder."
         }
+      }
+    },
+    "accept_invite": {
+      "name": "Accept invite",
+      "description": "Joins the room of an open invite.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The invited Matrix account."
+        },
+        "room_id": {
+          "name": "Room ID",
+          "description": "The room of the invite."
+        }
+      }
+    },
+    "reject_invite": {
+      "name": "Reject invite",
+      "description": "Rejects an open invite.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The invited Matrix account."
+        },
+        "room_id": {
+          "name": "Room ID",
+          "description": "The room of the invite."
+        }
+      }
+    }
+  },
+  "selector": {
+    "action": {
+      "options": {
+        "accept": "Accept",
+        "reject": "Reject"
       }
     }
   }

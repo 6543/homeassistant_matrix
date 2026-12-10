@@ -36,6 +36,6 @@ shell (`nix develop`):
 ```sh
 dev/synapse.sh reset   # the encryption test needs users without an identity
 dev/synapse.sh start
-for u in ha ha2 ha3 human; do dev/synapse.sh user $u secret1; done
+for u in ha ha2 ha3 ha4 human human2; do dev/synapse.sh user $u secret1; done
 cargo test -- --ignored
 ```

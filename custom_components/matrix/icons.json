@@ -3,6 +3,9 @@
     "event": {
       "room": {
         "default": "mdi:message-text"
+      },
+      "invite": {
+        "default": "mdi:email-plus"
       }
     }
   },
@@ -15,6 +18,12 @@
     },
     "download_file": {
       "service": "mdi:file-download"
+    },
+    "accept_invite": {
+      "service": "mdi:check"
+    },
+    "reject_invite": {
+      "service": "mdi:close"
     }
   }
 }

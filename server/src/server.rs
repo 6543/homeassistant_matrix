@@ -13,7 +13,7 @@ use tokio::sync::{Mutex, broadcast, mpsc};
 use crate::account::Account;
 use crate::protocol::{self, ApiError, Command};
 use crate::settings::Settings;
-use crate::{chat, encryption};
+use crate::{chat, encryption, invites};
 
 // files travel base64 encoded inside one message
 const MAX_MESSAGE: usize = 64 << 20;
@@ -183,6 +183,15 @@ async fn dispatch(state: &AppState, cmd: Command) -> Result<Value, ApiError> {
         "media.download" => {
             let args = protocol::args(cmd.args)?;
             chat::download_media(state.account.lock().await.bot()?, args).await
+        }
+        "invites.list" => Ok(invites::list(state.account.lock().await.bot()?).await),
+        "invites.accept" => {
+            let args: invites::InviteArgs = protocol::args(cmd.args)?;
+            state.account.lock().await.accept_invite(args.room_id).await
+        }
+        "invites.reject" => {
+            let args = protocol::args(cmd.args)?;
+            invites::reject(state.account.lock().await.bot()?, args).await
         }
         other => Err(ApiError::new(
             "unknown_command",

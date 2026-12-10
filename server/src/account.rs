@@ -10,9 +10,10 @@ use matrix_bot::{Bot, MatrixConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::chat;
+use crate::invites;
 use crate::protocol::ApiError;
 use crate::settings::Settings;
 
@@ -40,6 +41,8 @@ struct Session {
     saved: Saved,
     bot: Arc<Bot>,
     sync: JoinHandle<()>,
+    /// Joins of accepted invites, which can take long.
+    joins: JoinSet<()>,
 }
 
 pub struct Account {
@@ -152,15 +155,41 @@ impl Account {
             homeserver: "https://example.org".into(),
             user: "@probe:example.org".into(),
         };
-        if let Err(e) = self.matrix_config(&probe, json!({"password": "probe"})) {
-            self.settings = old;
-            return Err(ApiError::new("invalid_args", e.to_string()));
-        }
+        let config = match self.matrix_config(&probe, json!({"password": "probe"})) {
+            Ok(config) => config,
+            Err(e) => {
+                self.settings = old;
+                return Err(ApiError::new("invalid_args", e.to_string()));
+            }
+        };
         self.settings.save(&self.data_dir).map_err(internal)?;
-        if self.logged_in.is_some() {
-            self.reconnect(json!({})).await?;
+        if let Some(session) = &self.logged_in {
+            // checked above
+            session
+                .bot
+                .set_invite_config(config.invite)
+                .map_err(internal)?;
         }
         serde_json::to_value(&self.settings).map_err(internal)
+    }
+
+    /// Join an open invite in the background: matrix-bot retries a failed
+    /// join for up to an hour. The outcome comes as an `invite` event.
+    pub async fn accept_invite(&mut self, room_id: String) -> Result<Value, ApiError> {
+        invites::check_open(self.bot()?, &room_id).await?;
+        let session = self.logged_in.as_mut().expect("checked by bot()");
+        // drop the finished joins, a JoinSet keeps them until joined
+        while session.joins.try_join_next().is_some() {}
+        let bot = session.bot.clone();
+        let events = self.events.clone();
+        session.joins.spawn(async move {
+            match bot.accept_invite(&room_id).await {
+                // no subscriber is fine
+                Ok(invite) => drop(events.send(invites::event(&invite))),
+                Err(e) => tracing::warn!(room = room_id, "cannot accept the invite: {e:#}"),
+            }
+        });
+        Ok(json!({}))
     }
 
     /// Connect again on the same session, with secrets for the next step:
@@ -231,7 +260,12 @@ impl Account {
                 () = forward => {}
             }
         });
-        self.logged_in = Some(Session { saved, bot, sync });
+        self.logged_in = Some(Session {
+            saved,
+            bot,
+            sync,
+            joins: JoinSet::new(),
+        });
     }
 
     fn state_dir(&self) -> PathBuf {
@@ -249,6 +283,7 @@ impl Account {
             "invite": {
                 "allow_users": self.settings.invite.allow_users,
                 "allow_servers": self.settings.invite.allow_servers,
+                "unlisted": if self.settings.invite.ask { "keep" } else { "reject" },
                 // a forgotten list locks the account instead of opening it
                 "empty_means": "nobody",
             },
@@ -278,9 +313,10 @@ impl Account {
 
 /// Stop the sync loop and wait until no task holds the bot any more, so its
 /// encryption store is closed.
-async fn stop(session: Session) {
+async fn stop(mut session: Session) {
     session.sync.abort();
     let _ = session.sync.await;
+    session.joins.shutdown().await;
     let bot = session.bot;
     for _ in 0..100 {
         if Arc::strong_count(&bot) == 1 {

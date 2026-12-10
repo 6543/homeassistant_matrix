@@ -173,8 +173,10 @@ fn joined(bot: &Bot, room_id: &str) -> Result<(), ApiError> {
 /// The protocol event for a sync update, if there is one. Events from the
 /// account itself are left out.
 pub fn event(update: &Update, own_user: &str) -> Option<Value> {
-    let Update::Event(ev) = update else {
-        return None;
+    let ev = match update {
+        Update::Event(ev) => ev,
+        Update::Invite(invite) => return Some(crate::invites::event(invite)),
+        _ => return None,
     };
     if ev.sender == own_user {
         return None;
@@ -227,7 +229,7 @@ pub fn event(update: &Update, own_user: &str) -> Option<Value> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -241,7 +243,7 @@ mod tests {
     use crate::settings::{Invite, Settings};
 
     /// Wait up to 30 s for the first item that `pick` accepts.
-    async fn wait_for<T, R>(
+    pub(crate) async fn wait_for<T, R>(
         mut next: impl AsyncFnMut() -> Option<T>,
         pick: impl Fn(&T) -> Option<R>,
     ) -> R {
@@ -288,6 +290,7 @@ mod tests {
             invite: Invite {
                 allow_users: vec![human_user.into()],
                 allow_servers: vec![],
+                ask: false,
             },
         };
         a.set_settings(settings).await.unwrap();

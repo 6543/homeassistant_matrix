@@ -15,6 +15,7 @@ from matrix_ha_client import (
     InvalidRecoveryKey,
     InviteSettings,
     PasswordRequired,
+    PendingInvite,
     Settings,
     SetupResult,
 )
@@ -24,13 +25,19 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.matrix.const import (
     CONF_ALLOW_SERVERS,
     CONF_ALLOW_USERS,
+    CONF_ASK,
     CONF_RECOVERY_KEY,
     CONF_SAVED,
     DOMAIN,
 )
 
-INVITES = {CONF_ALLOW_USERS: ["@alice:example.org"], CONF_ALLOW_SERVERS: ["x.org"]}
-ALICE = Settings(InviteSettings(["@alice:example.org"], ["x.org"]))
+INVITES = {
+    CONF_ALLOW_USERS: ["@alice:example.org"],
+    CONF_ALLOW_SERVERS: ["x.org"],
+    CONF_ASK: True,
+}
+ALICE = Settings(InviteSettings(["@alice:example.org"], ["x.org"], ask=True))
+PENDING = PendingInvite("!new:x", "@bob:x", True, None)
 UNVERIFIED = EncryptionStatus("unverified", False, "disabled", False)
 READY = EncryptionStatus("ready", True, "enabled", True)
 
@@ -63,6 +70,7 @@ async def test_menu_shows_status(
         "device_verified": "yes",
         "backup": "enabled",
     }
+    assert "pending" not in result["menu_options"]
 
 
 async def test_not_loaded(
@@ -96,6 +104,43 @@ async def test_invites(
     # reloaded with the new options
     assert mock_client.connect.call_count == 2
     assert mock_config_entry.state is ConfigEntryState.LOADED
+
+
+async def test_pending(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    await setup(hass, mock_config_entry)
+    mock_client.invites.return_value = [PENDING]
+    answers = (("accept", "invite_accepted"), ("reject", "invite_rejected"))
+    for action, reason in answers:
+        result = await open_menu(hass, mock_config_entry, "pending")
+        assert result["type"] is FlowResultType.FORM
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"room_id": "!new:x", "action": action}
+        )
+        assert result["reason"] == reason
+    mock_client.accept_invite.assert_called_once_with("!new:x")
+    mock_client.reject_invite.assert_called_once_with("!new:x")
+
+    # answered elsewhere in the meantime
+    result = await open_menu(hass, mock_config_entry, "pending")
+    mock_client.accept_invite.side_effect = CommandError("invalid_args", "")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"room_id": "!new:x", "action": "accept"}
+    )
+    assert result["reason"] == "invite_gone"
+    result = await open_menu(hass, mock_config_entry, "pending")
+    mock_client.accept_invite.side_effect = CommandError("internal", "")
+    with pytest.raises(CommandError):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"room_id": "!new:x", "action": "accept"}
+        )
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    mock_client.invites.return_value = []
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "pending"}
+    )
+    assert result["reason"] == "invite_gone"
 
 
 async def test_restore(

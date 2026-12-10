@@ -20,6 +20,9 @@ pub struct Invite {
     pub allow_users: Vec<String>,
     #[serde(default)]
     pub allow_servers: Vec<String>,
+    /// Keep other invites open instead of rejecting them.
+    #[serde(default)]
+    pub ask: bool,
 }
 
 impl Settings {
@@ -48,6 +51,7 @@ mod tests {
             invite: Invite {
                 allow_users: vec!["@alice:example.org".into()],
                 allow_servers: vec![],
+                ask: true,
             },
         };
         s.save(dir.path()).unwrap();

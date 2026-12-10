@@ -62,6 +62,8 @@ class Room:
 class InviteSettings:
     allow_users: list[str] = field(default_factory=list)
     allow_servers: list[str] = field(default_factory=list)
+    # keep other invites open, see `MatrixHaClient.invites`
+    ask: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ class Settings:
             InviteSettings(
                 list(invite.get("allow_users", [])),
                 list(invite.get("allow_servers", [])),
+                bool(invite.get("ask", False)),
             )
         )
 
@@ -83,8 +86,34 @@ class Settings:
             "invite": {
                 "allow_users": self.invite.allow_users,
                 "allow_servers": self.invite.allow_servers,
+                "ask": self.invite.ask,
             }
         }
+
+
+@dataclass(frozen=True)
+class PendingInvite:
+    room_id: str
+    inviter: str | None
+    direct: bool
+    name: str | None
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Self:
+        return cls(d["room_id"], d.get("inviter"), d["direct"], d.get("name"))
+
+
+@dataclass(frozen=True)
+class InviteEvent:
+    room_id: str
+    inviter: str | None
+    direct: bool
+    # pending, joined, rejected, too_large or join_failed
+    outcome: str
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Self:
+        return cls(d["room_id"], d.get("inviter"), d["direct"], d["outcome"])
 
 
 @dataclass(frozen=True)
@@ -149,10 +178,14 @@ class MediaFile:
     data: bytes
 
 
-type Event = MessageEvent | ReactionEvent | MediaEvent
+type Event = MessageEvent | ReactionEvent | MediaEvent | InviteEvent
 
-EVENTS: dict[str, type[MessageEvent] | type[ReactionEvent] | type[MediaEvent]] = {
+EVENTS: dict[
+    str,
+    type[MessageEvent] | type[ReactionEvent] | type[MediaEvent] | type[InviteEvent],
+] = {
     "message": MessageEvent,
     "reaction": ReactionEvent,
     "media": MediaEvent,
+    "invite": InviteEvent,
 }

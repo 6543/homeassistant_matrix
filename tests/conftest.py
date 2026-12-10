@@ -69,6 +69,7 @@ def mock_client() -> Generator[AsyncMock]:
             Room("!other:example.org", "", False, False),
         ]
         client.create_dm.return_value = "!dm:example.org"
+        client.invites.return_value = []
         client.listeners = []
 
         async def subscribe(listener: Callable[[Event], None]) -> Callable[[], None]:

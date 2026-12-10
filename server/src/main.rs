@@ -2,6 +2,7 @@ mod account;
 mod chat;
 mod config;
 mod encryption;
+mod invites;
 mod protocol;
 mod server;
 mod settings;

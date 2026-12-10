@@ -44,18 +44,17 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
     only: the Marketplace default list does not take integrations that
     replace a core integration.
 16. [x] `flake.nix`: build, checks and dev shell.
-17. [ ] Invite mode in the integration options: either the allow list (users
-    and/or homeservers) or `ask`. With `ask` the options list new invites to
-    accept or decline. A new invite is an event automations can subscribe
-    to; accept and decline are actions. Needs a matrix-bot change: keep
-    invites instead of rejecting them.
+17. [x] Invite mode in the integration options: the allow list (users and/or
+    homeservers), and `ask` for all other invites. With `ask` the options list
+    open invites to accept or reject. Each invite fires the Invites event
+    entity; accept and reject are actions. Uses matrix-bot 0.7.0, which keeps
+    invites open and changes the invite rules of a running session.
 
 ## Open decisions
 
 - Package names: `matrix-ha-server` (Rust) and `matrix-ha-client` (Python) are
   working names.
 - Container registry for prebuilt app images, and where releases build.
-- Step 17: how to change matrix-bot (patch for you, or push access).
 - `matrix-ha-client` goes to the Gitea package registry on code.obermui.de for
   first real tests; PyPI later.
 
@@ -64,8 +63,3 @@ One step = one commit and push. Numbers stay the same, also when a step is done.
 - The app is not tested on a real Home Assistant OS yet. Tested: `run.sh`
   against a fake Supervisor, the Supervisor and core code that handle a
   discovery with a custom service name, and the integration flow.
-
-- Seen once in a manual test: after `settings.set` reconnected the session, the
-  old session was still in use 10 s later (warning "the old Matrix session is
-  still in use"). Not reproduced in the tests. If matrix-bot could change the
-  invite rules of a running session, `settings.set` would not need to reconnect.

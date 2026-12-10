@@ -1894,9 +1894,9 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "matrix-bot"
-version = "0.6.0"
+version = "0.7.0"
 source = "sparse+https://code.obermui.de/api/packages/6543/cargo/"
-checksum = "38a46ff6352f27115920da3bfa3b9d992c9b764bbee4668ab993eae9b88be3e5"
+checksum = "3afe56b657ed5955178d1af5f4a41d88e4f40bacf63646bdaa94ee406d7fab62"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3268,7 +3268,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
 dependencies = [
  "annotate-snippets",
- "base64 0.22.1",
+ "base64 0.23.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -3612,7 +3612,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

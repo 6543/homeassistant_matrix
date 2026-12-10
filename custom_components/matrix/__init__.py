@@ -27,6 +27,7 @@ from matrix_ha_client import (
     Event,
     IncompatibleServer,
     InvalidToken,
+    InviteEvent,
     InviteSettings,
     MatrixHaClient,
     Settings,
@@ -36,10 +37,12 @@ import probatio
 from .const import (
     CONF_ALLOW_SERVERS,
     CONF_ALLOW_USERS,
+    CONF_ASK,
     CONF_COMMANDS,
     CONF_HOMESERVER,
     CONF_ROOMS,
     DOMAIN,
+    signal_invite,
     signal_room_event,
 )
 from .encryption import async_check_encryption
@@ -121,9 +124,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: MatrixConfigEntry) -> bo
 
     @callback
     def dispatch(event: Event) -> None:
-        async_dispatcher_send(
-            hass, signal_room_event(entry.entry_id, event.room_id), event
-        )
+        if isinstance(event, InviteEvent):
+            signal = signal_invite(entry.entry_id)
+        else:
+            signal = signal_room_event(entry.entry_id, event.room_id)
+        async_dispatcher_send(hass, signal, event)
 
     entry.async_on_unload(await client.subscribe(dispatch))
     entry.async_on_unload(entry.add_update_listener(_reload))
@@ -139,6 +144,7 @@ def settings_from_options(entry: MatrixConfigEntry) -> Settings:
         InviteSettings(
             list(entry.options.get(CONF_ALLOW_USERS, [])),
             list(entry.options.get(CONF_ALLOW_SERVERS, [])),
+            entry.options.get(CONF_ASK, False),
         )
     )
 

@@ -20,6 +20,30 @@ react:
       example: "👍"
       selector:
         text:
+accept_invite:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: matrix
+    room_id:
+      required: true
+      example: "!abc:example.org"
+      selector:
+        text:
+reject_invite:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: matrix
+    room_id:
+      required: true
+      example: "!abc:example.org"
+      selector:
+        text:
 send_file:
   target:
     entity:

@@ -1,6 +1,6 @@
 # Server protocol
 
-Version 1. The integration (client) talks to `matrix-ha-server` over one
+Version 2. The integration (client) talks to `matrix-ha-server` over one
 WebSocket.
 
 ## Connection
@@ -14,12 +14,14 @@ WebSocket.
 Right after the connection opens, the server sends:
 
 ```json
-{"type": "server_info", "server_version": "0.1.0", "schema_version": 1, "min_schema_version": 1}
+{"type": "server_info", "server_version": "0.1.0", "schema_version": 2, "min_schema_version": 1}
 ```
 
 `schema_version` is the newest protocol version the server speaks,
 `min_schema_version` the oldest. A client that needs a version outside this
 range closes the connection.
+
+Version 2 added `invite.ask`, the `invites.*` commands and the `invite` event.
 
 ## Messages
 
@@ -167,7 +169,7 @@ Errors: `not_logged_in`, `password_required`, `approval_required`,
 Result: the current settings.
 
 ```json
-{"invite": {"allow_users": ["@alice:example.org"], "allow_servers": ["example.org"]}}
+{"invite": {"allow_users": ["@alice:example.org"], "allow_servers": ["example.org"], "ask": false}}
 ```
 
 ### `settings.set`
@@ -176,10 +178,36 @@ Args: the whole settings object, as in `settings.get`. The server saves it and
 applies it to the running session. Result: the saved settings.
 
 - `invite.allow_users`, `invite.allow_servers`: invites from these users or
-  servers are accepted. All other invites are rejected. Both empty: nobody
-  may invite the account.
+  servers are accepted. Both empty: nobody may invite the account.
+- `invite.ask`: `false` rejects all other invites. `true` keeps them open:
+  they come as `invite` events with `outcome: "pending"` and wait for
+  `invites.accept` or `invites.reject`.
 
 Errors: `invalid_args` (an entry is not a user ID or server name).
+
+### `invites.list`
+
+Result: the open invites.
+
+```json
+{"invites": [{"room_id": "!abc:example.org", "inviter": "@alice:example.org", "direct": true, "name": null}]}
+```
+
+`inviter` and `name` can be `null`.
+
+### `invites.accept`
+
+Args: `room_id`. Result: `{}` at once. The account joins in the background
+(it tries again for up to an hour when the join fails); the outcome comes as
+an `invite` event.
+
+Errors: `invalid_args` (no open invite to this room).
+
+### `invites.reject`
+
+Args: `room_id`. Result: `{}`
+
+Errors: `invalid_args` (no open invite to this room).
 
 ### `rooms.list`
 
@@ -258,6 +286,21 @@ server's own account are not sent.
 `kind` is `image`, `audio`, `video` or `file`. `voice` marks a voice message.
 `mimetype`, `size` and `duration_ms` can be `null`. Get the file with
 `media.download`.
+
+### `invite`
+
+```json
+{"room_id": "!abc:example.org", "inviter": "@alice:example.org", "direct": true, "outcome": "pending"}
+```
+
+`outcome`:
+
+- `pending`: kept open (`invite.ask`). Sent again after each server restart
+  while the invite is open.
+- `joined`: accepted, by the allow lists or by `invites.accept`.
+- `rejected`: not allowed and `invite.ask` is off.
+- `too_large`: joined, but the room is too large, so the account left again.
+- `join_failed`: the join failed for an hour. The invite is open again.
 
 ### `reaction`
 
