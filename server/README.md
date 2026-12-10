@@ -18,10 +18,13 @@ the protocol in [../docs/protocol.md](../docs/protocol.md).
 For Home Assistant installs without the Supervisor (Container, Core):
 
 ```sh
-docker build -t matrix-ha-server server
 docker run -d --name matrix-ha-server -p 8765:8765 \
-  -e MATRIX_HA_TOKEN=change-me -v matrix-ha-data:/data matrix-ha-server
+  -e MATRIX_HA_TOKEN=change-me -v matrix-ha-data:/data \
+  code.obermui.de/6543/matrix-ha-server
 ```
+
+The image is for amd64. On other machines, build it yourself:
+`docker build -t matrix-ha-server server`.
 
 Then add the Matrix integration in Home Assistant with the URL
 `ws://<host>:8765/ws` and the token. Keep port 8765 off the internet.
